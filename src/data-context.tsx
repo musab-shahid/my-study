@@ -1,4 +1,4 @@
-import { createContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { AppData, Question, DifficultyFilter, PracticeMode, SubjectId, TrackMembershipState } from '@/types';
 import { emptyTrackMembership, normalizeTrackMembership, setActiveExamProfile as setActiveExamProfilePure, leaveTrack as leaveTrackPure } from '@/lib/track-membership';
 import { withEnrollAndFocus, withFocusTrack } from '@/lib/track-focus';
@@ -253,7 +253,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return { ok: true as const };
   }, []);
 
-  const trackMembership = normalizeTrackMembership(data.trackMembership ?? emptyTrackMembership());
+  const trackMembership = useMemo(
+    () => normalizeTrackMembership(data.trackMembership ?? emptyTrackMembership()),
+    [data.trackMembership],
+  );
 
 
   const resetSubjects = useCallback((subjectIds: SubjectId[]) => {
@@ -312,8 +315,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  const value = useMemo<DataContextValue>(() => ({
+    data,
+    markStudied,
+    markCurriculumLessonStudied,
+    recordQuiz,
+    setLastTopic,
+    setLastCurriculumLesson,
+    reset,
+    resetSubjects,
+    enrollInTrack,
+    setActiveEnrolledTrack,
+    setExamProfile,
+    setExamSessions,
+    leaveEnrolledTrack,
+    trackMembership,
+  }), [data, markStudied, markCurriculumLessonStudied, recordQuiz, setLastTopic, setLastCurriculumLesson, reset, resetSubjects, enrollInTrack, setActiveEnrolledTrack, setExamProfile, setExamSessions, leaveEnrolledTrack, trackMembership]);
+
   return (
-    <DataContext.Provider value={{ data, markStudied, markCurriculumLessonStudied, recordQuiz, setLastTopic, setLastCurriculumLesson, reset, resetSubjects, enrollInTrack, setActiveEnrolledTrack, setExamProfile, setExamSessions, leaveEnrolledTrack, trackMembership }}>
+    <DataContext.Provider value={value}>
       {children}
     </DataContext.Provider>
   );

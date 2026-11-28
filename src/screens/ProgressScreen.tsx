@@ -63,18 +63,27 @@ export function ProgressScreen() {
   const examId = isTrackId(activeTrack)
     ? (trackMembership.enrollments[activeTrack]?.activeExamId ?? null)
     : null;
-  const scopedSubjectIds = new Set(
-    (isTrackId(activeTrack) ? subjectsForScope({ trackId: activeTrack, examId }) : []).map((s) => s.id),
+  const scopedSubjectIds = useMemo(
+    () => new Set(
+      (isTrackId(activeTrack) ? subjectsForScope({ trackId: activeTrack, examId }) : []).map((s) => s.id),
+    ),
+    [activeTrack, examId],
   );
-  const scopedTopicIdsForStreak = new Set(sd.topicsFor('all').map((t) => t.id));
-  const streakInfo = computeStreak(data, scopedTopicIdsForStreak, scopedSubjectIds);
-  const allStats = sd.allSubjectsStats();
+  const scopedTopicIdsForStreak = useMemo(() => new Set(sd.topicsFor('all').map((t) => t.id)), [sd]);
+  const streakInfo = useMemo(
+    () => computeStreak(data, scopedTopicIdsForStreak, scopedSubjectIds),
+    [data, scopedTopicIdsForStreak, scopedSubjectIds],
+  );
+  const allStats = useMemo(() => sd.allSubjectsStats(), [sd]);
   const currentStats = isAllSubjects ? sd.statsFor('all') : sd.statsFor(activeSubject as SubjectId);
   const hasContent = isAllSubjects ? sd.totalTopics > 0 : currentStats.hasContent;
 
-  const allTopicIds = new Set(sd.topicsFor(isAllSubjects ? 'all' : (activeSubject as SubjectId)).map((t) => t.id));
-  const weakTopics = getWeakTopics(data, allTopicIds, 5, 5);
-  const weeklyData = getWeeklyAccuracy(data, 8, scopedSubjectIds);
+  const allTopicIds = useMemo(
+    () => new Set(sd.topicsFor(isAllSubjects ? 'all' : (activeSubject as SubjectId)).map((t) => t.id)),
+    [sd, isAllSubjects, activeSubject],
+  );
+  const weakTopics = useMemo(() => getWeakTopics(data, allTopicIds, 5, 5), [data, allTopicIds]);
+  const weeklyData = useMemo(() => getWeeklyAccuracy(data, 8, scopedSubjectIds), [data, scopedSubjectIds]);
 
   const scopedQuestionIds = useMemo(
     () => new Set(
@@ -82,8 +91,11 @@ export function ProgressScreen() {
     ),
     [sd, isAllSubjects, activeSubject],
   );
-  const scopedQuestionResults = Object.fromEntries(
-    Object.entries(data.questionResults ?? {}).filter(([id]) => scopedQuestionIds.has(id)),
+  const scopedQuestionResults = useMemo(
+    () => Object.fromEntries(
+      Object.entries(data.questionResults ?? {}).filter(([id]) => scopedQuestionIds.has(id)),
+    ),
+    [data.questionResults, scopedQuestionIds],
   );
   const qrAgg = aggregateQuestionResults(scopedQuestionResults);
   const coverageCompetence = computeCoverageCompetence({
@@ -137,11 +149,14 @@ export function ProgressScreen() {
 
   // Achievements
   const totalQuestionsAll = allStats.reduce((s, st) => s + st.questionsAnswered, 0);
-  const masteredTopics = countMasteredTopics(data, allTopicIds);
-  const perfectQuizzes = data.quizHistory.filter((q) =>
-    q.total >= 5 && q.score === q.total &&
-    (!q.subjectId || (q.subjectId in subjectMap && scopedSubjectIds.has(q.subjectId as SubjectId)))
-  ).length;
+  const masteredTopics = useMemo(() => countMasteredTopics(data, allTopicIds), [data, allTopicIds]);
+  const perfectQuizzes = useMemo(
+    () => data.quizHistory.filter((q) =>
+      q.total >= 5 && q.score === q.total &&
+      (!q.subjectId || (q.subjectId in subjectMap && scopedSubjectIds.has(q.subjectId as SubjectId))),
+    ).length,
+    [data.quizHistory, scopedSubjectIds],
+  );
   const subjectsTouched = allStats.filter((s) => s.questionsAnswered > 0).length;
   const subjectsWithContent = allStats.filter((s) => s.hasContent).length;
 
@@ -169,16 +184,22 @@ export function ProgressScreen() {
   const bestWeek = validWeeks.length > 0 ? validWeeks.reduce((best, d) => d.accuracy! > best.accuracy! ? d : best) : null;
 
   
-  const scopedQuestions = sd.questionsFor(isAllSubjects ? 'all' : (activeSubject as SubjectId));
-  const stickyMisses = getStickyMisses(data, scopedQuestions, 5);
-  const fragileWins = getFragileWins(data, scopedQuestions, 3);
-  const teachOnly = getTeachWithoutTestTopics(
-    data,
-    scopedQuestions,
-    (data.studiedTopics ?? []).filter((id) =>
-      isAllSubjects ? true : allTopicIds.has(id),
+  const scopedQuestions = useMemo(
+    () => sd.questionsFor(isAllSubjects ? 'all' : (activeSubject as SubjectId)),
+    [sd, isAllSubjects, activeSubject],
+  );
+  const stickyMisses = useMemo(() => getStickyMisses(data, scopedQuestions, 5), [data, scopedQuestions]);
+  const fragileWins = useMemo(() => getFragileWins(data, scopedQuestions, 3), [data, scopedQuestions]);
+  const teachOnly = useMemo(
+    () => getTeachWithoutTestTopics(
+      data,
+      scopedQuestions,
+      (data.studiedTopics ?? []).filter((id) =>
+        isAllSubjects ? true : allTopicIds.has(id),
+      ),
+      5,
     ),
-    5,
+    [data, scopedQuestions, isAllSubjects, allTopicIds],
   );
 
 return (

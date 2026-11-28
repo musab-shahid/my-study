@@ -48,14 +48,16 @@ export function DashboardScreen() {
     () => new Set(sd.allSubjectsStats().map((s) => s.subjectId as string)),
     [sd],
   );
-  const streakInfo = computeStreak(data, workspaceTopicIds, workspaceSubjectIds);
-
   const stats = sd.statsFor('all');
   const globalStats = stats;
 
-  const reviewDue = sd.revisionQueueAll();
   const trackTopicIds = workspaceTopicIds;
-  const weakTopics = getWeakTopics(data, trackTopicIds);
+  const streakInfo = useMemo(
+    () => computeStreak(data, workspaceTopicIds, workspaceSubjectIds),
+    [data, workspaceTopicIds, workspaceSubjectIds],
+  );
+  const reviewDue = useMemo(() => sd.revisionQueueAll(), [sd]);
+  const weakTopics = useMemo(() => getWeakTopics(data, trackTopicIds), [data, trackTopicIds]);
 
   const overallProgress = globalStats.totalTopics > 0
     ? Math.round((globalStats.studiedTopics / globalStats.totalTopics) * 100)
@@ -94,19 +96,25 @@ export function DashboardScreen() {
   );
 
   // Single recommendation source (attention.ts) — do not duplicate priority logic here
-  const attention = getAttentionItems(data, trackTopicIds, {
-    getTopicExists: (id) => Boolean(getTopic(id)),
-  });
-  const rec = getDashboardRecommendation(attention, {
-    getTopicTitle: (id) => getTopic(id)?.title,
-    getTopicSectionLabel: (id) => {
-      const topic = getTopic(id);
-      return topic ? sectionMap[topic.sectionId]?.title : undefined;
-    },
-    isTopicStudied: (id) => data.studiedTopics.includes(id),
-    getUnmasteredPrereq: (id) =>
-      firstUnmasteredPrereq(id, data, (tid) => getTopic(tid)?.buildsOn),
-  });
+  const attention = useMemo(
+    () => getAttentionItems(data, trackTopicIds, {
+      getTopicExists: (id) => Boolean(getTopic(id)),
+    }),
+    [data, trackTopicIds],
+  );
+  const rec = useMemo(
+    () => getDashboardRecommendation(attention, {
+      getTopicTitle: (id) => getTopic(id)?.title,
+      getTopicSectionLabel: (id) => {
+        const topic = getTopic(id);
+        return topic ? sectionMap[topic.sectionId]?.title : undefined;
+      },
+      isTopicStudied: (id) => data.studiedTopics.includes(id),
+      getUnmasteredPrereq: (id) =>
+        firstUnmasteredPrereq(id, data, (tid) => getTopic(tid)?.buildsOn),
+    }),
+    [attention, data],
+  );
   const recHeadline = rec.headline;
   const recSubtext = rec.subtext;
   const recAction = rec.action;
