@@ -11,6 +11,7 @@ export type ReviewMode =
   | 'mock'
   | 'review'
   | 'challenge'
+  | 'diagnostic'
   | 'flashcard'
   | 'lesson-check';
 
@@ -22,6 +23,7 @@ const VALID_MODES: readonly string[] = [
   'mock',
   'review',
   'challenge',
+  'diagnostic',
   'flashcard',
   'lesson-check',
 ];
