@@ -18,6 +18,11 @@ function q(id: string, topicId: string): Question {
 }
 
 test('pickDiagnosticQuestions spreads across topics round-robin', () => {
+  const pool = [
+    q('a1', 't1'), q('a2', 't1'), q('a3', 't1'),
+    q('b1', 't2'), q('b2', 't2'),
+    q('c1', 't3'),
+  ];
   const picked = pickDiagnosticQuestions(pool, 4);
   assert.equal(picked.length, 4);
   const topics = new Set(picked.map((x) => x.topicId));
@@ -38,10 +43,6 @@ test('pickDiagnosticQuestions handles empty pool', () => {
 });
 
 test('pickQuestions routes diagnostic mode through the spread selector', () => {
-  const pool = [
-    q('a1', 't1'), q('a2', 't1'), q('a3', 't1'), q('a4', 't1'),
-    q('b1', 't2'), q('b2', 't2'), q('b3', 't2'), q('b4', 't2'),
-  ];
   const picked = pickQuestions(
     'diagnostic',
     undefined,            // topicId
