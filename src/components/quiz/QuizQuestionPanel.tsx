@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { Check, CheckCircle2, ChevronRight, XCircle } from 'lucide-react';
 import type { Question } from '@/types';
 import { Button, Card } from '@/components/ui';
 import { MatchingOptions } from '@/components/quiz/MatchingOptions';
+import { normalizeTypedAnswer } from '@/lib/quiz-session';
 
 interface QuizQuestionPanelProps {
   question: Question;
@@ -18,6 +20,17 @@ interface QuizQuestionPanelProps {
   onCheck: () => void;
   onNext: () => void;
   onConfidence: (confidence: 1 | 2 | 3) => void;
+  /** Typed answer value for fill_blank / calculation items. */
+  typedAnswer?: string;
+  onTypedAnswerChange?: (value: string) => void;
+}
+
+function isTypedInputType(question: Question): boolean {
+  return question.type === 'fill_blank' || question.type === 'calculation';
+}
+
+function labelForTypedType(question: Question): string {
+  return question.type === 'calculation' ? 'your calculated answer' : 'the missing word or phrase';
 }
 
 /** Presentational question, answer-feedback, and progression controls. */
@@ -36,8 +49,17 @@ export function QuizQuestionPanel({
   onCheck,
   onNext,
   onConfidence,
+  typedAnswer = '',
+  onTypedAnswerChange,
 }: QuizQuestionPanelProps) {
   const difficultyLabel = question.difficulty.charAt(0).toUpperCase() + question.difficulty.slice(1);
+  const typedInput = isTypedInputType(question);
+  const typedInputRef = useRef<HTMLInputElement>(null);
+  const typedNormalized = normalizeTypedAnswer(typedAnswer);
+
+  useEffect(() => {
+    if (typedInput && !checked && !awaitingConfidence) typedInputRef.current?.focus();
+  }, [typedInput, checked, awaitingConfidence, question.id]);
 
   return (
     <>
@@ -71,6 +93,55 @@ export function QuizQuestionPanel({
             checked={checked}
             onSelect={onSelect}
           />
+        ) : typedInput ? (
+          <div className="space-y-3">
+            <label htmlFor="typed-answer-input" className="block text-sm font-medium text-ink">
+              Type {labelForTypedType(question)}
+            </label>
+            <input
+              ref={typedInputRef}
+              id="typed-answer-input"
+              type="text"
+              inputMode={question.type === 'calculation' ? 'decimal' : 'text'}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              disabled={checked}
+              value={typedAnswer}
+              aria-disabled={checked}
+              aria-label={question.type === 'calculation' ? 'Calculated answer' : 'Fill in the blank'}
+              onChange={(event) => onTypedAnswerChange?.(event.target.value)}
+              className="w-full min-h-12 px-4 rounded-btn border-2 border-slate-300 bg-white text-ink text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:border-brand-500 disabled:opacity-60 disabled:bg-slate-50"
+            />
+            <div>
+              <p className="text-xs text-muted mb-1.5">Tap a choice if typing is awkward on this device:</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Answer choice chips">
+                {question.options.map((option, index) => {
+                  const isSelected = selectedIndices.includes(index);
+                  const isCorrectOption = question.correctAnswer === index;
+                  let chipClass = 'bg-white border-slate-200 hover:border-brand-300 hover:bg-brand-50/50';
+                  if (checked) {
+                    if (isCorrectOption) chipClass = 'bg-success-50 border-success-500';
+                    else if (isSelected && !isCorrectOption) chipClass = 'bg-danger-50 border-danger-500';
+                    else chipClass = 'bg-white border-slate-200 opacity-60';
+                  } else if (isSelected) {
+                    chipClass = 'bg-brand-50 border-brand-500';
+                  }
+                  return (
+                    <button
+                      key={index}
+                      onClick={() => onSelect(index)}
+                      disabled={checked}
+                      aria-pressed={isSelected}
+                      className={`px-3 py-1.5 rounded-full border-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-1 transition-all ${chipClass}`}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         ) : (
           <div
             className="space-y-2"
@@ -245,7 +316,23 @@ export function QuizQuestionPanel({
               </p>
             </div>
           )}
-          {!correct && question.type !== 'multi' && question.type !== 'matching' && (
+          {!correct && typedInput && (
+            <div className="mb-3 space-y-1">
+              <p className="text-muted text-sm">
+                You typed:{' '}
+                <span className="font-medium text-danger-600">
+                  {typedAnswer.trim() || 'No answer'}
+                </span>
+              </p>
+              <p className="text-muted text-sm">
+                Correct answer:{' '}
+                <span className="font-medium text-success-600">
+                  {question.options[question.correctAnswer as number]}
+                </span>
+              </p>
+            </div>
+          )}
+          {!correct && !typedInput && question.type !== 'multi' && question.type !== 'matching' && (
             <div className="mb-3 space-y-1">
               <p className="text-muted text-sm">
                 You answered:{' '}
@@ -270,7 +357,8 @@ export function QuizQuestionPanel({
           <Button
             onClick={onCheck}
             disabled={
-              selectedIndices.length === 0 ||
+              (typedInput && typedNormalized.length === 0) ||
+              (!typedInput && selectedIndices.length === 0) ||
               (question.type === 'matching' && (
                 selectedIndices.length !== question.options.length ||
                 selectedIndices.some((index) => index === undefined || index === null || index < 0)

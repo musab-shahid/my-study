@@ -92,4 +92,53 @@ describe('QuizQuestionPanel', () => {
     assert.match(html, /Think so: Somewhat sure/);
     assert.match(html, /Sure: Confident/);
   });
+
+  it('renders a typed input and choice chips for fill_blank, keeping Check gated on text', () => {
+    const fill = question({ type: 'fill_blank', options: ['fiddle', 'horse'], correctAnswer: 0 });
+    const html = renderPanel({
+      question: fill,
+      typedAnswer: '',
+      onTypedAnswerChange: () => {},
+    });
+    assert.match(html, /type="text"/);
+    assert.match(html, /Fill in the blank/);
+    assert.match(html, /fiddle/);
+    assert.match(html, /horse/);
+    assert.match(html, /disabled/); // Check disabled while input is empty
+
+    const withText = renderPanel({
+      question: fill,
+      typedAnswer: 'fiddle',
+      onTypedAnswerChange: () => {},
+    });
+    const checkButton = withText.slice(withText.lastIndexOf('<button'), withText.indexOf('Check Answer'));
+    assert.ok(!checkButton.includes('disabled='), 'Check Answer should be enabled once text is entered');
+  });
+
+  it('shows typed feedback and the correct answer after a miss', () => {
+    const fill = question({ type: 'fill_blank', options: ['fiddle', 'horse'], correctAnswer: 0 });
+    const html = renderPanel({
+      question: fill,
+      typedAnswer: 'horse',
+      selectedIndices: [1],
+      checked: true,
+      correct: false,
+      onTypedAnswerChange: () => {},
+    });
+    assert.match(html, /You typed:/);
+    assert.match(html, /horse/);
+    assert.match(html, /Correct answer:/);
+    assert.match(html, /fiddle/);
+  });
+
+  it('labels calculation input as a calculated answer', () => {
+    const calc = question({ type: 'calculation', options: ['0.2 mm per year', '0.3 mm per year'], correctAnswer: 0 });
+    const html = renderPanel({
+      question: calc,
+      typedAnswer: '',
+      onTypedAnswerChange: () => {},
+    });
+    assert.match(html, /Calculated answer/);
+    assert.match(html, /inputMode="decimal"/);
+  });
 });

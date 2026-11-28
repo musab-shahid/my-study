@@ -10,7 +10,7 @@ import { subjectMap } from '@/data/subjects';
 import { BackButton, Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { PageContainer, Card, ProgressBar, Button, EmptyState, LoadingSpinner, IconButton } from '@/components/ui';
 import { loadAllQuestions, loadSubjectQuestions, loadQuestionsForTopic } from '@/data/lazy-data';
-import type { DifficultyFilter, PracticeMode, TimeLimitSetting, SubjectId } from '@/types';
+import type { DifficultyFilter, PracticeMode, TimeLimitSetting, SubjectId, Question } from '@/types';
 // SubjectId used for workspace scope checks
 import { quizSignature } from '@/lib/quiz-signature';
 import { filterRestoredQuestions } from '@/lib/quiz-pool';
@@ -26,6 +26,8 @@ import {
   questionsMatchRequest,
   reconcileRestoredDraft,
   gradeAnswer,
+  normalizeTypedAnswer,
+  typedAnswerIndex,
   type QuizSessionSnapshot,
 } from '@/lib/quiz-session';
 import { instantiatePool } from '@/lib/quant-template';
@@ -52,6 +54,12 @@ interface QuizState extends QuizProgressSnapshot {
   requeuedIds: string[];
   /** Banner after scheduling a hypercorrection re-show. */
   requeueNotice: string | null;
+  /** Typed answer for the current fill_blank / calculation item. */
+  typedAnswer: string;
+}
+
+function isTypedAnswerQuestion(q: Question): boolean {
+  return q.type === 'fill_blank' || q.type === 'calculation';
 }
 
 
@@ -155,7 +163,7 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
     });
     const startedAt = Date.now();
     const reviewSessionId = `quiz_${startedAt}_${Math.random().toString(36).slice(2, 10)}`;
-    setState({ questions: qs, optionOrders, currentIdx: 0, selectedIndices: [], checked: false, awaitingConfidence: false, itemShownAt: startedAt, reviewSessionId, answers: [], reviewAttempts: [], startTime: startedAt, elapsed: 0, requeuedIds: [], requeueNotice: null });
+    setState({ questions: qs, optionOrders, currentIdx: 0, selectedIndices: [], checked: false, awaitingConfidence: false, itemShownAt: startedAt, reviewSessionId, answers: [], reviewAttempts: [], startTime: startedAt, elapsed: 0, requeuedIds: [], requeueNotice: null, typedAnswer: '' });
     setFinished(false);
     setResults(null);
   }, [mode, topicId, topicIds, scope, subjectId, count, difficulty, wrongPool]);
@@ -321,6 +329,9 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
       reviewSessionId,
       requeuedIds: saved.questionIds.filter((id, index) => saved.questionIds.indexOf(id) !== index),
       requeueNotice: null,
+      typedAnswer: currentAttempt && isTypedAnswerQuestion(reconciled.questions[saved.currentIdx])
+        ? currentAttempt.chosenOption ?? ''
+        : '',
       // Correctness recomputed — never trust stored boolean alone
       answers: reconciled.answers,
       reviewAttempts: reconciled.reviewAttempts ?? reconciled.answers.map((answer) => ({
@@ -575,12 +586,17 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
   // ── All hooks MUST be above any early return (Rules of Hooks) ──
   const handleCheck = useCallback(() => {
     setState((prev) => {
-      if (!prev || prev.selectedIndices.length === 0 || prev.checked || prev.awaitingConfidence) {
-        return prev;
-      }
+      if (!prev || prev.checked || prev.awaitingConfidence) return prev;
+      const q = prev.questions[prev.currentIdx];
+      const hasTyped = isTypedAnswerQuestion(q) && normalizeTypedAnswer(prev.typedAnswer).length > 0;
+      if (!hasTyped && prev.selectedIndices.length === 0) return prev;
       // Metacognition gate: capture confidence before revealing correctness (L-05).
       return { ...prev, awaitingConfidence: true };
     });
+  }, []);
+
+  const handleTypedAnswerChange = useCallback((value: string) => {
+    setState((prev) => (prev && !prev.checked && !prev.awaitingConfidence ? { ...prev, typedAnswer: value } : prev));
   }, []);
 
   const handleConfidence = useCallback((confidence: 1 | 2 | 3) => {
@@ -593,18 +609,27 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
     submittedReviewAttemptsRef.current.add(attemptKey);
 
     const now = Date.now();
-    const correct = gradeAnswer(q, prev.selectedIndices);
+    const typed = isTypedAnswerQuestion(q) && normalizeTypedAnswer(prev.typedAnswer).length > 0;
+    const effectiveIndices = typed
+      ? (() => {
+          const mapped = typedAnswerIndex(q, prev.typedAnswer);
+          return mapped === null ? [] : [mapped];
+        })()
+      : prev.selectedIndices;
+    const correct = gradeAnswer(q, effectiveIndices);
     const latencyMs = Math.max(0, now - (prev.itemShownAt || prev.startTime));
     const record: ReviewAttemptRecord = {
       questionId: q.id,
       correct,
-      selectedIndices: [...prev.selectedIndices],
+      selectedIndices: [...effectiveIndices],
       confidence,
       latencyMs,
       submittedAt: now,
       optionOrder: [...(prev.optionOrders[prev.currentIdx] ?? (q.options ?? []).map((_, index) => index))],
       questionIndex: prev.currentIdx,
-      chosenOption: prev.selectedIndices.map((index) => q.options?.[index] ?? String(index)).join(' | '),
+      chosenOption: typed
+        ? prev.typedAnswer.trim()
+        : prev.selectedIndices.map((index) => q.options?.[index] ?? String(index)).join(' | '),
     };
     const already = prev.answers.some((a) => a.questionId === q.id);
     const answers = already
@@ -645,6 +670,7 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
       requeueNotice,
       awaitingConfidence: false,
       checked: true,
+      typedAnswer: prev.typedAnswer,
       answers,
       reviewAttempts: [...prev.reviewAttempts, record],
     });
@@ -671,6 +697,7 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
             awaitingConfidence: false,
             itemShownAt: Date.now(),
             requeueNotice: null,
+            typedAnswer: '',
           }
         : prev,
     );
@@ -1115,6 +1142,8 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
         correct={gradeAnswer(currentQ, state.selectedIndices)}
         highConfidenceMiss={Boolean(currentAnswer && !currentAnswer.correct && currentAnswer.confidence === 3)}
         requeueNotice={state.requeueNotice}
+        typedAnswer={state.typedAnswer}
+        onTypedAnswerChange={handleTypedAnswerChange}
         onSelect={toggleOption}
         onCheck={handleCheck}
         onNext={handleNext}

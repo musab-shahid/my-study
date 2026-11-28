@@ -408,6 +408,28 @@ export function gradeAnswer(question: Question, selectedIndices: number[]): bool
   return selectedIndices.length === 1 && selectedIndices[0] === question.correctAnswer;
 }
 
+/** Typed-answer normalization: case-insensitive, whitespace-collapsed, trailing punctuation trimmed. */
+export function normalizeTypedAnswer(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '');
+}
+
+/**
+ * Map a typed answer to a display-space option index (the grading contract is one index).
+ * Exact normalized match wins; otherwise the first non-correct option records a miss,
+ * keeping the stored index valid for draft resume while grading stays index-based.
+ */
+export function typedAnswerIndex(question: Question, text: string): number | null {
+  const options = question.options ?? [];
+  if (options.length === 0) return null;
+  const normalized = normalizeTypedAnswer(text);
+  if (!normalized) return null;
+  const exact = options.findIndex((option) => normalizeTypedAnswer(option) === normalized);
+  if (exact >= 0) return exact;
+  const correct = typeof question.correctAnswer === 'number' ? question.correctAnswer : -1;
+  const miss = options.findIndex((_, i) => i !== correct);
+  return miss >= 0 ? miss : 0;
+}
+
 /** Validate display-space selections against a restored question. */
 export function selectionsValidForQuestion(
   question: Question,
