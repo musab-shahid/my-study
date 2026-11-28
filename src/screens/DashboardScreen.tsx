@@ -470,6 +470,16 @@ export function DashboardScreen() {
               Progress
             </Button>
           </div>
+          {readiness.evidenceSufficient ? (
+            <div className="mt-3 flex items-center gap-2">
+              <ProgressBar value={readiness.score} max={100} size="sm" color="sky" ariaLabel={`Readiness ${readiness.score} out of 100`} />
+              <span className="text-xs font-semibold text-ink-muted shrink-0">{Math.round(readiness.probMastered * 100)}% confident</span>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-muted" role="note">
+              Not enough quiz evidence yet — the readiness number becomes reliable after about 5 answered questions.
+            </p>
+          )}
         </Card>
       )}
 
