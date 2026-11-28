@@ -71,7 +71,7 @@ export function QuizResults({
           <h1 className="text-2xl sm:text-3xl font-bold text-ink mb-1">
             {score} / {total}
           </h1>
-          <p className="text-ink-muted text-sm mb-4">{pct}% correct · {mode === 'mock' ? 'Mock Exam' : 'Quiz'} complete</p>
+          <p className="text-ink-muted text-sm mb-4">{pct}% correct · {mode === 'mock' ? 'Mock Exam' : mode === 'diagnostic' ? 'Placement Check' : 'Quiz'} complete</p>
           <ProgressBar value={pct} max={100} color="sky" />
         </div>
         <div className="flex flex-col sm:flex-row gap-3 mt-6">

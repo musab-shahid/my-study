@@ -98,11 +98,11 @@ export function validateReviewEvent(e: unknown): { valid: true } | { valid: fals
   if (o.grade != null && (!['again', 'hard', 'good', 'easy'].includes(o.grade as string) || o.mode !== 'flashcard')) errors.push('invalid_grade');
   if (o.responseStatus != null && !['submitted', 'unanswered'].includes(o.responseStatus as string)) errors.push('invalid_responseStatus');
   if (o.responseStatus === 'unanswered' && (
-    !['topic', 'quick', 'mock', 'review', 'challenge'].includes(String(o.mode)) ||
+    !['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(String(o.mode)) ||
     o.confidence != null || o.latencyMs != null || o.chosenOption != null
   )) errors.push('invalid_responseStatus');
   if (o.aggregateEligible != null && typeof o.aggregateEligible !== 'boolean') errors.push('invalid_aggregateEligible');
-  if (o.aggregateEligible === true && !['topic', 'quick', 'mock', 'review', 'challenge'].includes(String(o.mode))) errors.push('invalid_aggregateEligible');
+  if (o.aggregateEligible === true && !['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(String(o.mode))) errors.push('invalid_aggregateEligible');
   if (o.latencyMs != null && (typeof o.latencyMs !== 'number' || !Number.isFinite(o.latencyMs))) errors.push('invalid_latencyMs');
 
   return errors.length === 0 ? { valid: true } : { valid: false, errors };
@@ -163,7 +163,7 @@ export function buildReviewEvent(input: AttemptInput, index?: number): ReviewEve
     confidence: input.confidence,
     grade: input.grade,
     responseStatus: input.responseStatus ?? 'submitted',
-    aggregateEligible: input.aggregateEligible ?? ['topic', 'quick', 'mock', 'review', 'challenge'].includes(input.mode),
+    aggregateEligible: input.aggregateEligible ?? ['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(input.mode),
     chosenOption: input.chosenOption,
     algoVersion: input.algoVersion ?? REVIEW_EVENT_ALGO_VERSION,
   };

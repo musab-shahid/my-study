@@ -935,6 +935,7 @@ export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, d
       : resumeOffer.mode === 'quick' ? 'Quick Practice'
       : resumeOffer.mode === 'mock' ? 'Mock Exam'
       : resumeOffer.mode === 'review' ? 'Review'
+      : resumeOffer.mode === 'diagnostic' ? 'Placement Check'
       : 'Challenge';
     return (
       <PageContainer width="focused">

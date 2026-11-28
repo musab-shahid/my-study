@@ -124,8 +124,10 @@ function GenericStudyScreen() {
       studiedTopicIds: data.studiedTopics,
       topicProgress: data.topicProgress,
       resolveTopic: getTopic,
+      quizHistory: data.quizHistory,
+      subjectId: subjectId as string,
     });
-  }, [isAllSubjects, hasContent, data.lastOpenedTopic, data.topicProgress, data.studiedTopics, subjectTopics]);
+  }, [isAllSubjects, hasContent, data.lastOpenedTopic, data.topicProgress, data.studiedTopics, data.quizHistory, subjectTopics, subjectId]);
 
   // Accordion state
   const [expandedSection, setExpandedSection] = useState<string | null>(null);

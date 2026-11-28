@@ -43,7 +43,7 @@ export function isValidReviewEvent(e: unknown): e is ReviewEvent {
   if (typeof o.ts !== 'number' || !Number.isFinite(o.ts)) return false;
   if (typeof o.itemId !== 'string' || o.itemId.length === 0) return false;
   if (typeof o.skillId !== 'string' || o.skillId.length === 0) return false;
-  const VALID_MODES = ['topic', 'quick', 'mock', 'review', 'challenge', 'flashcard', 'lesson-check'];
+  const VALID_MODES = ['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic', 'flashcard', 'lesson-check'];
   if (typeof o.mode !== 'string' || !VALID_MODES.includes(o.mode)) return false;
   if (typeof o.correct !== 'boolean') return false;
   if (typeof o.algoVersion !== 'string') return false;
@@ -52,11 +52,11 @@ export function isValidReviewEvent(e: unknown): e is ReviewEvent {
   if (o.grade != null && (!['again', 'hard', 'good', 'easy'].includes(o.grade as string) || o.mode !== 'flashcard')) return false;
   if (o.responseStatus != null && !['submitted', 'unanswered'].includes(o.responseStatus as string)) return false;
   if (o.responseStatus === 'unanswered' && (
-    !['topic', 'quick', 'mock', 'review', 'challenge'].includes(String(o.mode)) ||
+    !['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(String(o.mode)) ||
     o.confidence != null || o.latencyMs != null || o.chosenOption != null
   )) return false;
   if (o.aggregateEligible != null && typeof o.aggregateEligible !== 'boolean') return false;
-  if (o.aggregateEligible === true && !['topic', 'quick', 'mock', 'review', 'challenge'].includes(String(o.mode))) return false;
+  if (o.aggregateEligible === true && !['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(String(o.mode))) return false;
   return true;
 }
 
@@ -68,7 +68,7 @@ export function replayItemEvents(events: ReviewEvent[]): ReplayedQuestionAggrega
   // Only final quiz outcomes mirror AppData aggregates. Earlier re-queued attempts,
   // flashcard grades, and lesson checks remain review evidence but are not aggregate inputs.
   const aggregateEvents = events.filter((event) =>
-    ['topic', 'quick', 'mock', 'review', 'challenge'].includes(event.mode) && event.aggregateEligible !== false,
+    ['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'].includes(event.mode) && event.aggregateEligible !== false,
   );
   if (aggregateEvents.length === 0) return null;
   const ordered = deterministicEventSort(aggregateEvents);

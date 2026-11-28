@@ -9,7 +9,7 @@ import {
 } from './shadow-fsrs.ts';
 
 const DAY_MS = 86_400_000;
-const QUIZ_REVIEW_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge']);
+const QUIZ_REVIEW_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic']);
 const FSRS_OPTIONS = {
   request_retention: 0.9,
   maximum_interval: 90,

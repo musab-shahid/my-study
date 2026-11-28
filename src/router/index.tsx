@@ -138,7 +138,7 @@ export function routeLabel(route: Route): string {
     case 'flashcards': return 'Flashcards';
     case 'cloud-atlas': return 'Cloud Atlas';
     case 'practice': return route.mode === 'mock' ? 'Mock Exam' : 'Practice';
-    case 'quiz': return route.mode === 'mock' ? 'Mock Exam' : route.mode === 'quick' ? 'Quick Quiz' : route.mode === 'review' ? 'Review Wrong' : route.mode === 'challenge' ? 'Challenge' : 'Topic Quiz';
+    case 'quiz': return route.mode === 'mock' ? 'Mock Exam' : route.mode === 'quick' ? 'Quick Quiz' : route.mode === 'review' ? 'Review Wrong' : route.mode === 'challenge' ? 'Challenge' : route.mode === 'diagnostic' ? 'Placement Check' : 'Topic Quiz';
     case 'review': return 'Review';
     case 'progress': return 'Progress';
     case 'search': return 'Search';

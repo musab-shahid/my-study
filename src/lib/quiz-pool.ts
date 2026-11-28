@@ -157,6 +157,7 @@ export function targetPoolCount(
   if (count === 'all' || (typeof count === 'number' && count >= 999)) return poolLength;
   if (count !== undefined) return Math.min(count, poolLength);
   if (mode === 'mock') return Math.min(60, poolLength);
+  if (mode === 'diagnostic') return Math.min(15, poolLength);
   if (mode === 'review' || mode === 'challenge') return poolLength;
   return Math.min(10, poolLength);
 }

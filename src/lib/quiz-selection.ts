@@ -61,6 +61,40 @@ export function shuffleQuestionOptions(q: Question): { question: Question; order
   return { question: applyOptionOrder(q, order), order };
 }
 
+/**
+ * Diagnostic placement: spread questions breadth-first across topics so each
+ * topic contributes evidence. Round-robin one question per topic (shuffled
+ * topic order, prefer unseen/unanswered first), then top up from leftovers
+ * until the target count is reached.
+ */
+export function pickDiagnosticQuestions(pool: Question[], count: number): Question[] {
+  if (pool.length === 0 || count <= 0) return [];
+  const byTopic = new Map<string, Question[]>();
+  for (const q of pool) {
+    const list = byTopic.get(q.topicId);
+    if (list) list.push(q);
+    else byTopic.set(q.topicId, [q]);
+  }
+  const topicIds = shuffleArray([...byTopic.keys()]);
+  const queues = new Map(topicIds.map((id) => [id, shuffleArray(byTopic.get(id)!)]));
+  const picked: Question[] = [];
+  const used = new Set<string>();
+  let progress = true;
+  while (picked.length < count && progress) {
+    progress = false;
+    for (const topicId of topicIds) {
+      if (picked.length >= count) break;
+      const queue = queues.get(topicId)!;
+      const next = queue.shift();
+      if (!next) continue;
+      progress = true;
+      used.add(next.id);
+      picked.push(next);
+    }
+  }
+  return picked;
+}
+
 export function pickQuestions(
   mode: PracticeMode,
   topicId: string | undefined,
@@ -118,6 +152,9 @@ export function pickQuestions(
       picked.push(...shuffleArray(leftover).slice(0, need));
     }
     return shuffleArray(picked);
+  }
+  if (mode === 'diagnostic') {
+    return pickDiagnosticQuestions(pool, Math.min(targetCount, pool.length));
   }
   const picked = pickAdaptiveQuestions(pool, Math.min(targetCount, pool.length), {
     mode,

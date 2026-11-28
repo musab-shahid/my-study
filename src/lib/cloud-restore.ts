@@ -62,7 +62,7 @@ function isQuestionResult(value: unknown): boolean {
   return true;
 }
 
-const QUIZ_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge']);
+const QUIZ_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic']);
 const DIFFICULTIES = new Set(['any', 'easy', 'medium', 'hard']);
 
 function isQuizHistoryEntry(value: unknown): boolean {

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useDropdownKeyboard } from '@/hooks/useDropdownKeyboard';
-import { Zap, Target, RotateCcw, ChevronRight, ArrowLeft, GraduationCap, CheckCircle2, Dumbbell, ChevronDown, Check, AlertTriangle } from 'lucide-react';
+import { Zap, Target, RotateCcw, ChevronRight, ArrowLeft, GraduationCap, CheckCircle2, Dumbbell, Compass, ChevronDown, Check, AlertTriangle } from 'lucide-react';
 import { useRouter } from '@/router';
 import { useData } from '@/hooks/useData';
 import { useSubjectData } from '@/hooks/useSubjectData';
@@ -257,6 +257,10 @@ export function PracticeScreen({ mode: initialMode }: { mode?: 'topic' | 'quick'
     navigate({ screen: 'quiz', mode: 'challenge', scope: activeSubject === 'all' ? 'all' : 'subject', subjectId: activeSubject === 'all' ? undefined : subjectId, count: 'all', difficulty: prefs.challengeDifficulty, timeLimit: 'none' });
   };
 
+  const startDiagnostic = () => {
+    navigate({ screen: 'quiz', mode: 'diagnostic', scope: activeSubject === 'all' ? 'all' : 'subject', subjectId: activeSubject === 'all' ? undefined : subjectId, count: 15, difficulty: 'any', timeLimit: 'none' });
+  };
+
   const toggleExpand = (modeType: ModeType) => {
     setExpandedMode((prev) => (prev === modeType ? null : modeType));
   };
@@ -366,6 +370,18 @@ export function PracticeScreen({ mode: initialMode }: { mode?: 'topic' | 'quick'
               </div>
             </ExpandableModeCard>
 
+            {/* Diagnostic Placement */}
+            <SimpleModeCard
+              icon={<Compass className="w-5 h-5" />}
+              iconBg="bg-brand-100 text-brand-700"
+              title="Placement Check"
+              description="15 questions across every topic to find your weakest areas"
+              bestFor="knowing where to start"
+              onClick={startDiagnostic}
+              disabled={totalAvailable === 0}
+              disabledNote={totalAvailable === 0 ? 'No questions available for this subject' : undefined}
+            />
+
             {/* Review Wrong Answers */}
             <SimpleModeCard
               icon={<RotateCcw className="w-5 h-5" />}
@@ -425,6 +441,7 @@ export function PracticeScreen({ mode: initialMode }: { mode?: 'topic' | 'quick'
                     : quiz.mode === 'quick' ? 'Quick Practice'
                     : quiz.mode === 'mock' ? 'Mock Exam'
                     : quiz.mode === 'review' ? 'Review Wrong'
+                    : quiz.mode === 'diagnostic' ? 'Placement Check'
                     : 'Challenge';
                   const subjLabel = quiz.subjectId ? (subjectMap[quiz.subjectId]?.title ?? quiz.subjectId) : 'All Subjects';
                   const diffLabel = quiz.difficultyFilter && quiz.difficultyFilter !== 'any' ? ` · ${quiz.difficultyFilter}` : '';

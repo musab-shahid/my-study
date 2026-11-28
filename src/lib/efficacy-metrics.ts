@@ -60,7 +60,7 @@ export function firstSeenByItem(events: ReviewEvent[]): Map<string, number> {
  * The delay reference is the item's first recorded event; assistance/feedback
  * exposure timestamps are not yet recorded and are never invented here.
  */
-const DELAYED_ELIGIBLE_MODES: ReadonlySet<string> = new Set(['topic', 'quick', 'mock', 'review', 'challenge']);
+const DELAYED_ELIGIBLE_MODES: ReadonlySet<string> = new Set(['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic']);
 
 export function isDelayedRetentionEligible(event: ReviewEvent): boolean {
   if (!DELAYED_ELIGIBLE_MODES.has(event.mode)) return false;
