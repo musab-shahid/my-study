@@ -96,7 +96,7 @@ export const questions: Question[] = [
     ],
     "correctAnswer": 1,
     "explanation": "Construct validity links concept and measure.",
-    "sourceCitation": "CGEI curriculum (migrated)",
+    "sourceCitation": "Subject 8 Unit 8.2 §8.2.1 — Construct validity and operational definitions (Core leaf)",
     "lessonId": "cgei-rp-lesson-8-2-1",
     "cognitiveLevel": "remember"
   },
@@ -115,7 +115,7 @@ export const questions: Question[] = [
     ],
     "correctAnswer": 1,
     "explanation": "External validity concerns generalisation limits.",
-    "sourceCitation": "CGEI curriculum (migrated)",
+    "sourceCitation": "Subject 8 Unit 8.2 §8.2.2 — Sampling frames and external validity (Core leaf)",
     "lessonId": "cgei-rp-lesson-8-2-1",
     "cognitiveLevel": "understand"
   },
@@ -134,7 +134,7 @@ export const questions: Question[] = [
     ],
     "correctAnswer": 1,
     "explanation": "Point–pixel joins require documented CRS, snap/assignment rule and mixed-pixel awareness.",
-    "sourceCitation": "CGEI curriculum (migrated)",
+    "sourceCitation": "Subject 8 Unit 8.2 §8.2.4 — Spatial support and point–pixel assignment (Core leaf)",
     "lessonId": "cgei-rp-lesson-8-2-1",
     "cognitiveLevel": "evaluate"
   },
