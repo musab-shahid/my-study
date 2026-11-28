@@ -34,7 +34,7 @@ export type QuizRequestValidation =
   | { ok: true; request: QuizRequest }
   | { ok: false; reason: string };
 
-const VALID_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge']);
+const VALID_MODES = new Set(['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic']);
 const VALID_SCOPES = new Set(['subject', 'all']);
 const VALID_DIFFICULTIES = new Set(['easy', 'medium', 'hard', 'any']);
 

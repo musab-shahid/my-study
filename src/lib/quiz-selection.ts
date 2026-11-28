@@ -8,7 +8,7 @@ import { validateQuizRequest } from '@/lib/quiz-session';
 import { listDueHcMisses, clearHcMisses } from '@/lib/hypercorrection-requeue';
 import type { Question, DifficultyFilter, PracticeMode, TopicProgress } from '@/types';
 
-const VALID_MODES: PracticeMode[] = ['topic', 'quick', 'mock', 'review', 'challenge'];
+const VALID_MODES: PracticeMode[] = ['topic', 'quick', 'mock', 'review', 'challenge', 'diagnostic'];
 const VALID_SUBJECT_IDS = Object.keys(subjectMap);
 
 export function validateQuizParams(params: {

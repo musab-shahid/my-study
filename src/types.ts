@@ -476,7 +476,7 @@ export interface QuestionResult {
   strength?: number;
 }
 
-export type PracticeMode = 'topic' | 'quick' | 'mock' | 'review' | 'challenge';
+export type PracticeMode = 'topic' | 'quick' | 'mock' | 'review' | 'challenge' | 'diagnostic';
 
 export type DifficultyFilter = 'any' | 'easy' | 'medium' | 'hard';
 
