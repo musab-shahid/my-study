@@ -12,6 +12,7 @@ import { getTopic } from '@/data/topics';
 import { sectionMap } from '@/data/sections';
 import { PageContainer, Card, ProgressBar, ScreenHeader, Button, ListRow, EmptyState } from '@/components/ui';
 import { computeStreak, getWeakTopics } from '@/lib/streak';
+import { getDailyGoalProgress } from '@/lib/daily-goal';
 import { openTrackOptions } from '@/router/openTrack';
 import { isTrackId } from '@/data/tracks';
 import {
@@ -58,6 +59,10 @@ export function DashboardScreen() {
   );
   const reviewDue = useMemo(() => sd.revisionQueueAll(), [sd]);
   const weakTopics = useMemo(() => getWeakTopics(data, trackTopicIds), [data, trackTopicIds]);
+  const dailyGoal = useMemo(
+    () => getDailyGoalProgress(data),
+    [data],
+  );
 
   const overallProgress = globalStats.totalTopics > 0
     ? Math.round((globalStats.studiedTopics / globalStats.totalTopics) * 100)
@@ -389,11 +394,26 @@ export function DashboardScreen() {
             </p>
           </div>
           <div className="rounded-card border border-slate-200/90 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover">
-            <p className="text-xs text-muted">Reviews due</p>
-            <p className="text-xl font-semibold text-ink mt-0.5">{reviewDue.length}</p>
-            <p className="text-label text-muted mt-1">
-              {reviewDue.length === 0 ? 'You\'re caught up' : 'In your active scope'}
-            </p>
+            <p className="text-xs text-muted">Daily goal</p>
+            <div className="mt-0.5 flex items-center gap-2.5">
+              <GoalRing percent={dailyGoal.percent} complete={dailyGoal.complete} />
+              <div className="min-w-0">
+                <p className="text-xl font-semibold text-ink">
+                  {dailyGoal.answered}
+                  <span className="text-sm font-normal text-muted">/{dailyGoal.goal}</span>
+                </p>
+                <p className="text-label text-muted mt-0.5">
+                  {dailyGoal.complete ? 'Goal met — nice work' : `${dailyGoal.remaining} to go today`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate({ screen: 'settings' })}
+                  className="text-caption text-brand-700 hover:text-brand-800 underline underline-offset-2 mt-0.5"
+                >
+                  Change goal
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       ) : (
@@ -501,5 +521,47 @@ export function DashboardScreen() {
         )}
       </div>
     </PageContainer>
+  );
+}
+
+/** Small SVG progress ring for the daily-goal stat tile. */
+function GoalRing({ percent, complete }: { percent: number; complete: boolean }) {
+  const r = 16;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.min(100, Math.max(0, percent));
+  return (
+    <svg
+      width="40"
+      height="40"
+      viewBox="0 0 40 40"
+      role="img"
+      aria-label={`Daily goal ${clamped}% complete`}
+      className="shrink-0"
+    >
+      <circle cx="20" cy="20" r={r} fill="none" strokeWidth="4" className="stroke-slate-200" />
+      <circle
+        cx="20"
+        cy="20"
+        r={r}
+        fill="none"
+        strokeWidth="4"
+        strokeLinecap="round"
+        className={complete ? 'stroke-success-600' : 'stroke-brand-600'}
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - clamped / 100)}
+        transform="rotate(-90 20 20)"
+        style={{ transition: 'stroke-dashoffset 600ms ease, stroke 300ms ease' }}
+      />
+      {complete && (
+        <path
+          d="M13 20.5l4.5 4.5L27 16"
+          fill="none"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="stroke-success-600"
+        />
+      )}
+    </svg>
   );
 }

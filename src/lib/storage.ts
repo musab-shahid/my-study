@@ -1,4 +1,4 @@
-import type { AppData, TopicProgress, Question, DifficultyFilter, PracticeMode } from '@/types';
+import type { AppData, TopicProgress, Question, DifficultyFilter, PracticeMode, QuizHistoryEntry } from '@/types';
 import { ensureTrackMembership, normalizeTrackMembership, emptyTrackMembership, TRACK_MEMBERSHIP_SCHEMA_VERSION } from '@/lib/track-membership';
 import { STORAGE_KEYS, parseLocalDate, RECENT_QUIZ_SESSION_WINDOW } from '@/lib/constants';
 import { updateTopicAbility, getTopicAbility, updateQuestionStrength } from '@/lib/adaptive-select';

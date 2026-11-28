@@ -558,4 +558,6 @@ export interface AppData {
   trackMembership?: TrackMembershipState;
   /** Learner-configured exam sessions, scoped by `${trackId}:${profileId ?? 'general'}`. */
   examSessionsByProfile?: Record<string, ExamSessionConfig[]>;
+  /** Daily question goal (optional; default applied on read). */
+  dailyGoal?: number;
 }

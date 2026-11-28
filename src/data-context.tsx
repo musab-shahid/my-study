@@ -8,6 +8,7 @@ import { loadData, saveData, flushPendingSave, createRecoveryBackup, markTopicSt
 import { getDefaultReviewLog } from '@/lib/review-log';
 import { getDefaultReviewOutbox } from '@/lib/review-outbox';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { clampDailyGoal } from '@/lib/daily-goal';
 import { sections } from '@/data/sections';
 import { topics } from '@/data/topics';
 import { cgeiLessonIdsForSubjects } from '@/data/cgei/curriculum-index-helpers';
@@ -31,6 +32,8 @@ export interface DataContextValue {
   setExamSessions: (trackId: TrackId, profileId: string | null, sessions: ExamSession[]) => { ok: boolean; reason?: string };
   /** Leave a track (unenroll). Progress is kept. */
   leaveEnrolledTrack: (trackId: TrackId) => { ok: boolean; reason?: string };
+  /** Set the daily question goal (clamped). */
+  setDailyGoal: (goal: number) => void;
   trackMembership: TrackMembershipState;
 }
 
@@ -253,6 +256,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return { ok: true as const };
   }, []);
 
+  const setDailyGoal = useCallback((goal: number) => {
+    const clamped = clampDailyGoal(goal);
+    setData((prev) => ({ ...prev, dailyGoal: clamped }));
+  }, []);
+
   const trackMembership = useMemo(
     () => normalizeTrackMembership(data.trackMembership ?? emptyTrackMembership()),
     [data.trackMembership],
@@ -329,8 +337,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setExamProfile,
     setExamSessions,
     leaveEnrolledTrack,
+    setDailyGoal,
     trackMembership,
-  }), [data, markStudied, markCurriculumLessonStudied, recordQuiz, setLastTopic, setLastCurriculumLesson, reset, resetSubjects, enrollInTrack, setActiveEnrolledTrack, setExamProfile, setExamSessions, leaveEnrolledTrack, trackMembership]);
+  }), [data, markStudied, markCurriculumLessonStudied, recordQuiz, setLastTopic, setLastCurriculumLesson, reset, resetSubjects, enrollInTrack, setActiveEnrolledTrack, setExamProfile, setExamSessions, leaveEnrolledTrack, setDailyGoal, trackMembership]);
 
   return (
     <DataContext.Provider value={value}>

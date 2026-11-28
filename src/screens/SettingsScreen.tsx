@@ -35,7 +35,8 @@ import { sections } from '@/data/sections';
 import { claimInstallPrompt, INSTALL_PROMPT_CONSUMED_EVENT } from '@/lib/install-prompt';
 import { clearTutorData, getTutorMemoryRecords } from '@/lib/ai-tutor-storage';
 import { requestPersistentStorage } from '@/lib/storage-persistence';
-import type { SubjectId } from '@/types';
+import { getDailyGoal, clampDailyGoal, MIN_DAILY_GOAL, MAX_DAILY_GOAL } from '@/lib/daily-goal';
+import type { AppData, SubjectId } from '@/types';
 
 
 interface BeforeInstallPromptEvent extends Event {
@@ -44,13 +45,13 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const SETTINGS_SECTIONS: ReadonlyArray<readonly [string, string]> = [
-  ['workspace-settings', 'Workspace'], ['exam-settings', 'Exam planning'],
+  ['workspace-settings', 'Workspace'], ['habit-settings', 'Study habits'], ['exam-settings', 'Exam planning'],
   ['account-settings', 'Account & sync'], ['data-settings', 'Data & privacy'],
   ['app-settings', 'App'], ['reset-settings', 'Reset'], ['about-settings', 'About'],
 ];
 
 export function SettingsScreen() {
-  const { data, reset, resetSubjects } = useData();
+  const { data, reset, resetSubjects, setDailyGoal } = useData();
   const [selectedSubjects, setSelectedSubjects] = useState<Set<SubjectId>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [resetDone, setResetDone] = useState<{ message: string; kind: 'success' | 'error' } | null>(null);
@@ -255,6 +256,11 @@ export function SettingsScreen() {
       <section id="workspace-settings" aria-labelledby="workspace-settings-heading" className="scroll-mt-24 mb-6 space-y-4">
         <h2 id="workspace-settings-heading" className="text-sm font-bold uppercase tracking-wide text-muted">Workspace</h2>
         <WorkspaceSettingsCard />
+      </section>
+
+      <section id="habit-settings" aria-labelledby="habit-settings-heading" className="scroll-mt-24 mb-6 space-y-3">
+        <h2 id="habit-settings-heading" className="text-sm font-bold uppercase tracking-wide text-muted">Study habits</h2>
+        <DailyGoalCard data={data} setDailyGoal={setDailyGoal} />
       </section>
 
 
@@ -791,5 +797,69 @@ function InfoStat({ icon, value, label }: { icon: React.ReactNode; value: string
       <p className="text-base font-bold text-ink leading-tight">{value}</p>
       <p className="text-muted text-xs leading-tight">{label}</p>
     </div>
+  );
+}
+
+const DAILY_GOAL_PRESETS = [5, 10, 20, 40];
+
+function DailyGoalCard({ data, setDailyGoal }: { data: AppData; setDailyGoal: (goal: number) => void }) {
+  const current = getDailyGoal(data);
+  const [draft, setDraft] = useState(String(current));
+  const parsed = Number.parseInt(draft, 10);
+  const valid = Number.isFinite(parsed) && parsed >= MIN_DAILY_GOAL && parsed <= MAX_DAILY_GOAL;
+  const dirty = valid && parsed !== current;
+
+  const commit = () => {
+    if (dirty) setDailyGoal(parsed);
+    setDraft(String(clampDailyGoal(parsed)));
+  };
+
+  return (
+    <Card className="p-card-pad">
+      <p className="font-semibold text-ink text-sm">Daily question goal</p>
+      <p className="text-muted text-xs mt-0.5 leading-relaxed">
+        Questions answered per day across all practice. The dashboard ring fills as you progress toward it.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {DAILY_GOAL_PRESETS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => { setDraft(String(n)); setDailyGoal(n); }}
+            aria-pressed={current === n}
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              current === n
+                ? 'border-brand-700 bg-brand-700 text-white'
+                : 'border-border bg-white text-ink-muted hover:border-brand-300 hover:bg-brand-50'
+            }`}
+          >
+            {n} / day
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <label htmlFor="daily-goal-input" className="text-xs font-medium text-ink-muted shrink-0">Custom</label>
+        <input
+          id="daily-goal-input"
+          type="number"
+          inputMode="numeric"
+          min={MIN_DAILY_GOAL}
+          max={MAX_DAILY_GOAL}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
+          className="w-20 rounded-lg border border-border bg-white px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand-700"
+        />
+        {dirty && (
+          <Button type="button" size="sm" onClick={commit}>Save goal</Button>
+        )}
+      </div>
+      {!valid && draft !== '' && (
+        <p className="mt-2 text-xs text-warning-800" role="note">
+          Choose a goal between {MIN_DAILY_GOAL} and {MAX_DAILY_GOAL} questions.
+        </p>
+      )}
+    </Card>
   );
 }
