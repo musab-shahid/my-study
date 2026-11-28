@@ -47,15 +47,19 @@ test.describe('mobile tools dialog keyboard behavior', () => {
     const dialog = page.getByRole('dialog', { name: 'More' });
     await expect(dialog).toBeVisible();
 
-    // The tray's close button is the first focusable control. Shift+Tab should
-    // wrap to the final focusable item rather than escaping to page navigation.
-    await page.getByRole('button', { name: 'Close' }).focus();
-    await page.keyboard.press('Shift+Tab');
-    await expect.poll(async () => dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+    // Wait until the focus-trap effect has applied its initial focus before
+    // testing sequential keyboard navigation.
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await expect(close).toBeFocused();
+    const lastTrack = dialog.getByRole('region', { name: 'Learning tracks' }).getByRole('button').last();
 
-    // Move to the final item and verify forward Tab wraps to the first control.
+    // Shift+Tab wraps from the first control to the final control.
+    await page.keyboard.press('Shift+Tab');
+    await expect(lastTrack).toBeFocused();
+
+    // Tab from the final control wraps back to Close.
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+    await expect(close).toBeFocused();
     await page.keyboard.press('Tab');
     await expect.poll(async () => dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   });
