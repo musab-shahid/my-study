@@ -11,6 +11,7 @@ import {
 } from './mastery-bayesian.ts';
 import { computeCalibration, type CalibrationBin } from './calibration.ts';
 import { getDefaultReviewLog } from './review-log.ts';
+import { READINESS_MIN_ATTEMPTS } from './readiness.ts';
 import {
   computeEfficacySnapshot,
   type EfficacySnapshot,
@@ -31,7 +32,7 @@ export interface CoverageCompetence {
 }
 
 /** Below this many scored attempts, a readiness number is prior-dominated, not evidence. */
-export const READINESS_MIN_ATTEMPTS = 5;
+export { READINESS_MIN_ATTEMPTS };
 
 export function computeCoverageCompetence(args: {
   studiedTopics: number;
