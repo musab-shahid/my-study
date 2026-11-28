@@ -66,8 +66,8 @@ test.describe('Mobile More tray — keyboard & overlay regression matrix', () =>
     const dialog = page.getByRole('dialog', { name: 'More' });
     const close = dialog.getByRole('button', { name: 'Close' });
 
-    // Start from close, Tab forward through all visible controls, end back at close.
-    await close.focus();
+    // Wait for the focus-trap effect to activate and move focus to its first control.
+    await expect(close).toBeFocused();
     const tracks = dialog.getByRole('region', { name: 'Learning tracks' });
     const lastTrack = tracks.getByRole('button').last();
     await page.keyboard.press('Shift+Tab');
