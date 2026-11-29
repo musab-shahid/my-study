@@ -72,6 +72,20 @@ test('falls back to gzip when Brotli is not accepted', async () => {
   assert.equal(gunzipSync(response.body).toString(), source);
 });
 
+test('respects q=0 and does not select explicitly rejected Brotli', async () => {
+  const response = await get('/assets/app.js', 'br;q=0, gzip;q=1');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers['content-encoding'], 'gzip');
+  assert.equal(gunzipSync(response.body).toString(), source);
+});
+
+test('chooses the encoding with the higher quality value', async () => {
+  const response = await get('/', 'br;q=0.4, gzip;q=0.8');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers['content-encoding'], 'gzip');
+  assert.equal(gunzipSync(response.body).toString(), source);
+});
+
 test('serves identity when compression is not accepted', async () => {
   const response = await get('/', 'identity');
   assert.equal(response.status, 200);
