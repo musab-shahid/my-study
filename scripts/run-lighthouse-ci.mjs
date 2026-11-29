@@ -3,7 +3,6 @@
  * Playwright validates the app shell; Lighthouse supplies the score report.
  * A missing Lighthouse install/report is a hard failure, never a fallback.
  */
-import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +13,7 @@ import {
   enforceLighthouseMetricCeilings,
 } from './lighthouse-gate.mjs';
 import { extractLighthouseMetrics } from './lighthouse-metrics.mjs';
+import { createStaticServer } from './lighthouse-static-server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -42,34 +42,6 @@ const mime = {
   '.webmanifest': 'application/manifest+json',
 };
 
-function serveDist(port) {
-  const server = createServer((req, res) => {
-    let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-    if (urlPath === '/') urlPath = '/index.html';
-    let filePath = path.join(dist, urlPath);
-    if (!filePath.startsWith(dist)) {
-      res.writeHead(403);
-      res.end();
-      return;
-    }
-    if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-      filePath = path.join(dist, 'index.html');
-    }
-    try {
-      const body = readFileSync(filePath);
-      const ext = path.extname(filePath);
-      res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream' });
-      res.end(body);
-    } catch {
-      res.writeHead(404);
-      res.end('not found');
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => resolve(server));
-  });
-}
 
 async function playwrightFloor(url) {
   const { chromium } = await import('playwright');
@@ -127,7 +99,11 @@ async function runLighthouse(url) {
 }
 
 async function main() {
-  const server = await serveDist(4177);
+  const server = createStaticServer({ root: dist, mime });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(4177, '127.0.0.1', resolve);
+  });
   const url = 'http://127.0.0.1:4177/';
   try {
     await playwrightFloor(url);

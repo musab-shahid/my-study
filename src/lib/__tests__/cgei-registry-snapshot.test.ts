@@ -22,6 +22,24 @@ describe('CGEI golden registry manifest', () => {
     assert.ok(Object.keys(a.entityHashes).length >= a.counts.lessons);
   });
 
+  it('keeps the Unit 8.2 source-citation corrections represented in the committed registry hashes', () => {
+    const live = buildRegistryManifest(cgeiCurriculum, '2026-01-01T00:00:00.000Z');
+    const committed = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as RegistryManifest;
+    const correctedQuestionIds = [
+      'cgei-rp-q-82-001',
+      'cgei-rp-q-82-002',
+      'cgei-rp-q-82-003',
+    ];
+
+    for (const id of correctedQuestionIds) {
+      assert.equal(
+        committed.entityHashes[id],
+        live.entityHashes[id],
+        `${id}: committed registry hash must include its current source citation`,
+      );
+    }
+  });
+
   it('satisfies the structure-baseline ratchet (counts may grow, never shrink)', () => {
     const live = buildRegistryManifest(cgeiCurriculum, '2026-01-01T00:00:00.000Z');
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as {
