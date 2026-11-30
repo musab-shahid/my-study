@@ -1,4 +1,6 @@
-export function createPythonLabWorker(): Worker {
+import type { PythonLabWorker } from './cgei-python-runner';
+
+export function createPythonLabWorker(): PythonLabWorker {
   if (typeof Worker === 'undefined') {
     throw new Error('Web Workers are required to run the Python lab.');
   }
@@ -9,5 +11,5 @@ export function createPythonLabWorker(): Worker {
       type: 'module',
       name: 'my-study-python-lab',
     },
-  );
+  ) as unknown as PythonLabWorker;
 }
