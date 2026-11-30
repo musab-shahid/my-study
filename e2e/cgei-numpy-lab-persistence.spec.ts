@@ -74,6 +74,42 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
     await expect(editor).toHaveValue('print("my independent work")');
   });
 
+
+  test('recovery-only records remain valid after restoring without a current draft', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await page.evaluate(async () => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('my-study-lab-artifacts', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction('recovery', 'readwrite');
+        transaction.objectStore('recovery').put({
+          activityId: 'cgei-ds-a-52-numpy',
+          source: 'print("recovered from recovery-only state")',
+          revision: 1,
+          updatedAt: new Date().toISOString(),
+          capturedAt: new Date().toISOString(),
+        });
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      database.close();
+    });
+
+    await openNumpyLab(page);
+    await page.getByRole('button', { name: 'Recover previous draft', exact: true }).click();
+    await expect(page.getByLabel('Python code editor')).toHaveValue('print("recovered from recovery-only state")');
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await openNumpyLab(page);
+    await expect(page.getByLabel('Python code editor')).toHaveValue('print("recovered from recovery-only state")');
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  });
+
   test('a stale tab cannot overwrite a newer saved draft', async ({ context, page }) => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
