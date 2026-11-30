@@ -68,7 +68,7 @@ test.describe('CGEI NumPy learner lab', () => {
 
     const output = page.getByRole('region', { name: 'Python output' });
     await expect(output).toContainText('31.0', { timeout: 60_000 });
-    await expect(page.getByRole('status')).toContainText('Execution complete');
+    await expect(output.getByRole('status')).toContainText('Execution complete');
   });
 
   test('reset restores the authored starter code without clearing lesson progress', async ({ page }) => {
