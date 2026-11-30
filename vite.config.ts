@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       input: mode === 'e2e' ? {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),
-        pythonWorkerSmoke: fileURLToPath(new URL('./e2e/fixtures/python-worker-smoke.html', import.meta.url)),
+        'python-worker-smoke': fileURLToPath(new URL('./e2e/fixtures/python-worker-smoke.html', import.meta.url)),
       } : undefined,
       output: {
         manualChunks(id) {
