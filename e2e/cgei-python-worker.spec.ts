@@ -1,0 +1,9 @@
+import { expect, test } from '@playwright/test';
+
+test('executes NumPy in the local module worker without a CDN runtime', async ({ page }) => {
+  await page.goto('/python-worker-smoke.html');
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'success', {
+    timeout: 60_000,
+  });
+  await expect(page.locator('#result')).toHaveText('2.0');
+});
