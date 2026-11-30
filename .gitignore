@@ -23,3 +23,6 @@ dist-ssr
 .env
 audit-report.json
 test-results/
+
+# Generated, integrity-verified Pyodide runtime assets (prepared before dev/build)
+public/python-lab/pyodide/

@@ -13,6 +13,10 @@ export function isLazyContentChunk(relPath) {
   return (
     name.includes('questions-') ||
     name.includes('topics-') ||
+    // Python's worker is loaded only when a learner starts the coding lab.
+    name.includes('cgei-python-worker-runtime') ||
+    // The dedicated E2E harness is not part of the learner-facing app shell.
+    name.includes('python-worker-smoke') ||
     // Rollup sometimes prefixes with parent folder hash paths
     relPath.includes('/questions-') ||
     relPath.includes('/topics-')

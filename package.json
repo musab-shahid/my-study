@@ -21,7 +21,7 @@
     "lint": "eslint src --max-warnings 0",
     "check:readiness-presentation": "node scripts/check-readiness-presentation.mjs",
     "check": "npm run check:readiness-presentation && npm run validate:data && npm test && npm run typecheck && npm run lint && npm run build",
-    "test": "node --test scripts/tests/lighthouse-static-server.test.mjs scripts/tests/gate-script-coverage.test.mjs scripts/tests/axe-moderate-baseline.test.mjs scripts/tests/sw-font-precache.test.mjs scripts/tests/bundle-budget.test.mjs scripts/tests/evaluate-fsrs-input.test.mjs scripts/tests/cgei-subject-chunks.test.mjs scripts/tests/security-csp-wasm.test.mjs && tsx --tsconfig tsconfig.app.json --test src/lib/__tests__/*.test.ts src/router/__tests__/*.test.ts src/__tests__/data/*.test.ts",
+    "test": "node --test scripts/tests/lighthouse-static-server.test.mjs scripts/tests/gate-script-coverage.test.mjs scripts/tests/axe-moderate-baseline.test.mjs scripts/tests/sw-font-precache.test.mjs scripts/tests/prepare-python-lab-runtime.test.mjs scripts/tests/bundle-budget.test.mjs scripts/tests/evaluate-fsrs-input.test.mjs scripts/tests/cgei-subject-chunks.test.mjs scripts/tests/security-csp-wasm.test.mjs && tsx --tsconfig tsconfig.app.json --test src/lib/__tests__/*.test.ts src/router/__tests__/*.test.ts src/__tests__/data/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "test:e2e:ui": "playwright test --ui",
@@ -57,7 +57,11 @@
     "check:cgei-subject-boundary": "node scripts/check-cgei-subject-boundary.mjs",
     "check:cgei-authoring": "node scripts/check-cgei-authoring.mjs",
     "build:e2e": "vite build --mode e2e && node scripts/security-headers.mjs --write && node scripts/check-bundle-budget.mjs",
-    "evaluate:fsrs": "tsx scripts/evaluate-fsrs.mjs"
+    "evaluate:fsrs": "tsx scripts/evaluate-fsrs.mjs",
+    "prepare:python-runtime": "node scripts/prepare-python-lab-runtime.mjs",
+    "predev": "npm run prepare:python-runtime",
+    "prebuild": "npm run prepare:python-runtime",
+    "prebuild:e2e": "npm run prepare:python-runtime"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",

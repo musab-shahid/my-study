@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isLazyContentChunk } from '../../vite-sw-plugin.js';
 
 test('service worker precaches the shipped Inter fonts as WOFF2 only', () => {
   const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
@@ -34,4 +35,11 @@ test('KaTeX CSS declares WOFF2 first and the service-worker plugin precaches onl
   }
   assert.match(plugin, /PRECACHE_EXTENSIONS\s*=\s*new Set\(\['\.js', '\.css', '\.woff2'\]\)/);
   assert.doesNotMatch(plugin, /PRECACHE_EXTENSIONS[^;]*['"]\.woff['"]|PRECACHE_EXTENSIONS[^;]*['"]\.ttf['"]/);
+});
+
+
+test('keeps the Python worker chunk out of the initial service-worker shell cache', () => {
+  assert.equal(isLazyContentChunk('assets/cgei-python-worker-runtime-abc123.js'), true);
+  assert.equal(isLazyContentChunk('assets/python-worker-smoke-abc123.js'), true);
+  assert.equal(isLazyContentChunk('assets/vendor-react-abc123.js'), false);
 });

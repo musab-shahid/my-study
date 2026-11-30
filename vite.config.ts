@@ -24,7 +24,7 @@ const previewCsp = [
 ].join('; ');
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version || '0.0.0'),
   },
@@ -44,6 +44,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: mode === 'e2e' ? {
+        app: fileURLToPath(new URL('./index.html', import.meta.url)),
+        'python-worker-smoke': fileURLToPath(new URL('./e2e/fixtures/python-worker-smoke.html', import.meta.url)),
+      } : undefined,
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
@@ -78,4 +82,4 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     manifest: true,
   },
-});
+}));
