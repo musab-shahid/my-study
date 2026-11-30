@@ -172,14 +172,14 @@ export function CgeiNumpyLab() {
 
       <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
         <div className="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-300">Output</span>
-          <span role="status" aria-live="polite" className="text-xs text-slate-300">
+          <span className="text-xs font-semibold uppercase tracking-wide text-white">Output</span>
+          <span role="status" aria-live="polite" className="text-xs text-white">
             {status === 'running' ? 'Running Python…' : status === 'complete' ? 'Execution complete' : status === 'error' ? 'Execution failed' : 'Ready'}
           </span>
         </div>
         <pre className="min-h-20 whitespace-pre-wrap break-words pt-3 font-mono text-xs">{stdout || 'Run your code to see results here.'}</pre>
         {stderr ? <pre className="mt-2 whitespace-pre-wrap break-words border-t border-slate-700 pt-2 font-mono text-xs text-danger-100">{stderr}</pre> : null}
-        {errorDetails ? <details className="mt-2"><summary className="cursor-pointer text-xs text-slate-300">Technical traceback</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs text-slate-300">{errorDetails}</pre></details> : null}
+        {errorDetails ? <details className="mt-2"><summary className="cursor-pointer text-xs text-white">Technical traceback</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs text-white">{errorDetails}</pre></details> : null}
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-muted">Runs locally in a browser worker using the bundled Python/NumPy runtime. A worker keeps the interface responsive; it is <strong>not a secure sandbox</strong>. Do not run code you do not trust. Browser memory limits are not a hard resource quota.</p>
