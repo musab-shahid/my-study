@@ -77,6 +77,8 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
 
   test('recovery-only records remain valid after restoring without a current draft', async ({ page }) => {
     await seedCgeiWorkspace(page);
+    // Visit the lab once so its versioned IndexedDB stores are initialized.
+    await openNumpyLab(page);
     await page.evaluate(async () => {
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open('my-study-lab-artifacts', 1);
