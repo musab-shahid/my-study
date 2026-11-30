@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+
+const APP_DATA_KEY = 'examprep-data';
+const SUBJECT_SELECTION_KEY = 'examprep-subject-selection';
+
+async function seedCgeiWorkspace(page: import('@playwright/test').Page) {
+  const now = new Date().toISOString();
+  await page.goto('/');
+  await page.evaluate(
+    ({ appKey, subjectKey, enrolledAt }) => {
+      localStorage.setItem(appKey, JSON.stringify({
+        studiedTopics: [],
+        topicProgress: {},
+        questionResults: {},
+        quizHistory: [],
+        revisionDates: {},
+        lastOpenedTopic: '',
+        trackMembership: {
+          schemaVersion: 1,
+          enrollments: {
+            cgei: {
+              enrolledAt,
+              source: 'explicit',
+              lastOpenedAt: enrolledAt,
+              activeExamId: null,
+            },
+          },
+          activeTrackId: 'cgei',
+        },
+      }));
+      localStorage.setItem(subjectKey, JSON.stringify({
+        activeTrack: 'cgei',
+        byTrack: { cgei: { perScreen: {}, lastSelected: '', prefersAll: true } },
+      }));
+    },
+    { appKey: APP_DATA_KEY, subjectKey: SUBJECT_SELECTION_KEY, enrolledAt: now },
+  );
+  await page.reload();
+  await expect(page.locator('main')).toBeVisible({ timeout: 15_000 });
+}
+
+async function openNumpyLab(page: import('@playwright/test').Page) {
+  await page.goto('/curriculum/lesson/cgei-ds-lesson-5-2-2');
+  await expect(page.getByRole('heading', { name: 'NumPy field lab', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel('Python code editor')).toBeEnabled();
+}
+
+test.describe('CGEI NumPy lab artifact persistence', () => {
+  test('autosaves learner code locally and restores it after a reload', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+
+    const code = 'import numpy as np\nvalues = np.array([1, 2, 3])\nprint(values.mean())';
+    const editor = page.getByLabel('Python code editor');
+    await editor.fill(code);
+
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.reload();
+    await openNumpyLab(page);
+    await expect(page.getByLabel('Python code editor')).toHaveValue(code);
+  });
+
+  test('reset preserves the prior draft as a recoverable version', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+
+    const editor = page.getByLabel('Python code editor');
+    await editor.fill('print("my independent work")');
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: 'Reset code', exact: true }).click();
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Recover previous draft', exact: true }).click();
+    await expect(editor).toHaveValue('print("my independent work")');
+  });
+
+  test('a stale tab cannot overwrite a newer saved draft', async ({ context, page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+
+    const secondPage = await context.newPage();
+    await openNumpyLab(secondPage);
+
+    await page.getByLabel('Python code editor').fill('print("newer tab")');
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    await secondPage.getByLabel('Python code editor').fill('print("stale tab")');
+    await expect(secondPage.getByText('Draft changed in another tab', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    await page.reload();
+    await openNumpyLab(page);
+    await expect(page.getByLabel('Python code editor')).toHaveValue('print("newer tab")');
+    await secondPage.close();
+  });
+});

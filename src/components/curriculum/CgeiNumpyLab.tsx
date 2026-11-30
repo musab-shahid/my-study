@@ -3,6 +3,14 @@ import { Play, RotateCcw, Square } from 'lucide-react';
 import { Button, Card, Heading } from '@/components/ui';
 import { createPythonLabRunner, PythonLabRunnerError } from '@/lib/cgei-python-runner';
 import { createPythonLabWorker } from '@/lib/cgei-python-worker';
+import {
+  CgeiLabArtifactError,
+  loadCgeiLabArtifact,
+  restorePreviousCgeiLabArtifact,
+  saveCgeiLabArtifact,
+} from '@/lib/cgei-lab-artifacts';
+
+const NUMPY_ACTIVITY_ID = 'cgei-ds-a-52-numpy';
 
 const STARTER_CODE = `import numpy as np
 
@@ -67,8 +75,65 @@ export function CgeiNumpyLab() {
   const [stderr, setStderr] = useState('');
   const [status, setStatus] = useState<RunState>('idle');
   const [errorDetails, setErrorDetails] = useState('');
+  const [draftReady, setDraftReady] = useState(false);
+  const [saveState, setSaveState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error' | 'unavailable' | 'conflict'>('loading');
+  const [hasRecovery, setHasRecovery] = useState(false);
+  const revisionRef = useRef(0);
+  const sourceRef = useRef(STARTER_CODE);
+  const dirtyRef = useRef(false);
+  const storageAvailableRef = useRef(true);
+  const conflictRef = useRef(false);
   const runnerRef = useRef<ReturnType<typeof createPythonLabRunner> | null>(null);
   const generationRef = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    void loadCgeiLabArtifact(NUMPY_ACTIVITY_ID)
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.artifact) {
+          sourceRef.current = snapshot.artifact.source;
+          setSource(snapshot.artifact.source);
+          revisionRef.current = snapshot.artifact.revision;
+        }
+        setHasRecovery(snapshot.hasRecovery);
+        setSaveState('idle');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        storageAvailableRef.current = false;
+        setSaveState(error instanceof CgeiLabArtifactError && error.code === 'idb_unavailable' ? 'unavailable' : 'error');
+      })
+      .finally(() => {
+        if (active) setDraftReady(true);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady || !dirtyRef.current || !storageAvailableRef.current || conflictRef.current) return;
+    setSaveState('saving');
+    const timer = window.setTimeout(() => {
+      const sourceToSave = source;
+      void saveCgeiLabArtifact(NUMPY_ACTIVITY_ID, sourceToSave, revisionRef.current)
+        .then((snapshot) => {
+          if (!snapshot.artifact) return;
+          revisionRef.current = snapshot.artifact.revision;
+          setHasRecovery(snapshot.hasRecovery);
+          if (sourceRef.current === sourceToSave) dirtyRef.current = false;
+          setSaveState('saved');
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CgeiLabArtifactError && error.code === 'conflict') {
+            conflictRef.current = true;
+            setSaveState('conflict');
+          } else {
+            setSaveState('error');
+          }
+        });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [source, draftReady]);
 
   useEffect(() => {
     return () => {
@@ -119,8 +184,33 @@ export function CgeiNumpyLab() {
 
   const reset = () => {
     stop();
+    sourceRef.current = STARTER_CODE;
+    dirtyRef.current = true;
+    setSaveState('saving');
     setSource(STARTER_CODE);
     setStdout('');
+  };
+
+  const recoverPreviousDraft = async () => {
+    if (!draftReady || conflictRef.current) return;
+    setSaveState('saving');
+    try {
+      const snapshot = await restorePreviousCgeiLabArtifact(NUMPY_ACTIVITY_ID, revisionRef.current);
+      if (!snapshot.artifact) return;
+      revisionRef.current = snapshot.artifact.revision;
+      sourceRef.current = snapshot.artifact.source;
+      dirtyRef.current = false;
+      setSource(snapshot.artifact.source);
+      setHasRecovery(snapshot.hasRecovery);
+      setSaveState('saved');
+    } catch (error) {
+      if (error instanceof CgeiLabArtifactError && error.code === 'conflict') {
+        conflictRef.current = true;
+        setSaveState('conflict');
+      } else {
+        setSaveState('error');
+      }
+    }
   };
 
   return (
@@ -152,7 +242,12 @@ export function CgeiNumpyLab() {
         autoCapitalize="off"
         autoCorrect="off"
         value={source}
-        onChange={(event) => setSource(event.target.value)}
+        disabled={!draftReady}
+        onChange={(event) => {
+          sourceRef.current = event.target.value;
+          dirtyRef.current = true;
+          setSource(event.target.value);
+        }}
         className="mt-2 min-h-[24rem] w-full resize-y rounded-lg border border-slate-300 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
       />
 
@@ -169,6 +264,24 @@ export function CgeiNumpyLab() {
           <RotateCcw className="mr-2 h-4 w-4" /> Reset code
         </Button>
       </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span role="status" aria-live="polite" className="text-xs text-muted">
+          {saveState === 'loading' ? 'Loading saved draft…'
+            : saveState === 'saving' ? 'Saving draft…'
+              : saveState === 'saved' ? 'Saved on this device'
+                : saveState === 'conflict' ? 'Draft changed in another tab'
+                  : saveState === 'unavailable' ? 'Local saving unavailable in this browser'
+                    : saveState === 'error' ? 'Could not save local draft'
+                      : 'Unsaved starter code'}
+        </span>
+        {hasRecovery && (
+          <Button type="button" variant="secondary" onClick={recoverPreviousDraft} disabled={!draftReady || saveState === 'saving' || saveState === 'conflict'}>
+            Recover previous draft
+          </Button>
+        )}
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft is saved locally on this device. It is not part of your account cloud backup and does not sync to other devices. Execution output is not saved.</p>
 
       <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
         <div className="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
