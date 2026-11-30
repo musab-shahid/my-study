@@ -97,7 +97,9 @@ export function CgeiNumpyLab() {
           revisionRef.current = snapshot.artifact.revision;
         }
         setHasRecovery(snapshot.hasRecovery);
-        setSaveState('idle');
+        // A loaded IndexedDB artifact is already persisted; reflect that in
+        // the status instead of labeling a restored draft as unsaved starter code.
+        setSaveState(snapshot.artifact ? 'saved' : 'idle');
       })
       .catch((error: unknown) => {
         if (!active) return;
