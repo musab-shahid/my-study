@@ -40,5 +40,6 @@ test('KaTeX CSS declares WOFF2 first and the service-worker plugin precaches onl
 
 test('keeps the Python worker chunk out of the initial service-worker shell cache', () => {
   assert.equal(isLazyContentChunk('assets/cgei-python-worker-runtime-abc123.js'), true);
+  assert.equal(isLazyContentChunk('assets/python-worker-smoke-abc123.js'), true);
   assert.equal(isLazyContentChunk('assets/vendor-react-abc123.js'), false);
 });
