@@ -63,7 +63,7 @@ test.describe('CGEI NumPy learner lab', () => {
       'import numpy as np',
       'values = np.array([30.0, np.nan, 32.0])',
       'print(np.nanmean(values))',
-    ].join('\\n'));
+    ].join(String.fromCharCode(10)));
     await page.getByRole('button', { name: 'Run code', exact: true }).click();
 
     const output = page.getByRole('region', { name: 'Python output' });
