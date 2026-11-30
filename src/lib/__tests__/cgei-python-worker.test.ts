@@ -10,7 +10,7 @@ class FakeWorker {
   }
 }
 
-test('creates a same-origin module worker for the local Python runtime', () => {
+test('creates a local same-origin module worker for the local Python runtime', () => {
   FakeWorker.instances = [];
   const originalWorker = globalThis.Worker;
   globalThis.Worker = FakeWorker as unknown as typeof Worker;
