@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react';
+import { Play, RotateCcw, Square } from 'lucide-react';
+import { Button, Card, Heading } from '@/components/ui';
+import { createPythonLabRunner, PythonLabRunnerError } from '@/lib/cgei-python-runner';
+import { createPythonLabWorker } from '@/lib/cgei-python-worker';
+
+const STARTER_CODE = `import numpy as np
+
+# Environmental observations: (time, latitude, longitude)
+baseline = np.array([
+    [24.0, 25.0, 26.0],
+    [24.5, 25.5, 26.5],
+])
+time_offset = np.array([0.0, 1.0])[:, None, None]
+temperature = baseline[None, :, :] + time_offset
+
+# 1. Predict and verify the shape before aggregating.
+print("shape:", temperature.shape)  # (time, latitude, longitude)
+
+# 2. Aggregate over time (axis 0), not over the spatial dimensions.
+time_mean = np.mean(temperature, axis=0)
+print("time mean:\\n", time_mean)
+
+# 3. Broadcasting works when trailing dimensions are equal or one.
+assert temperature.shape == (2, 2, 3)
+try:
+    incompatible = np.ones((2, 3)) + np.ones((4,))
+except ValueError as error:
+    print("incompatible broadcast:", type(error).__name__, error)
+
+# 4. Build a QA mask: valid means neither NaN nor the product fill value.
+observations = temperature.copy()
+observations[0, 0, 1] = np.nan
+observations[1, 1, 2] = -9999
+valid = np.isfinite(observations) & (observations != -9999)
+clean = np.where(valid, observations, np.nan)
+cell_mean = np.nanmean(clean, axis=0)
+valid_count = valid.sum(axis=0)
+print("valid counts:\\n", valid_count)
+print("cell means:\\n", cell_mean)
+
+# 5. A seeded Generator makes simulated perturbations reproducible.
+rng = np.random.default_rng(seed=52)
+perturbation = rng.normal(0, 0.2, size=temperature.shape)
+print("same seed:", np.array_equal(
+    perturbation, np.random.default_rng(seed=52).normal(0, 0.2, size=temperature.shape)
+))
+
+# 6. Independent transfer: monthly rainfall at two unfamiliar stations (mm).
+# This array has a different shape and a different missingness pattern.
+rain_mm = np.array([
+    [12.0, 0.0],
+    [np.nan, 18.0],
+    [-9999.0, 7.0],
+    [4.0, np.nan],
+])
+# TODO: without copying the earlier result, create a valid mask that excludes
+# both NaN and -9999. Calculate per-station valid counts and means.
+# TODO: explain each denominator and one limitation of this short record.
+`;
+
+type RunState = 'idle' | 'running' | 'complete' | 'error';
+
+export function CgeiNumpyLab() {
+  const [source, setSource] = useState(STARTER_CODE);
+  const [stdout, setStdout] = useState('');
+  const [stderr, setStderr] = useState('');
+  const [status, setStatus] = useState<RunState>('idle');
+  const [errorDetails, setErrorDetails] = useState('');
+  const runnerRef = useRef<ReturnType<typeof createPythonLabRunner> | null>(null);
+  const generationRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      generationRef.current += 1;
+      runnerRef.current?.dispose();
+      runnerRef.current = null;
+    };
+  }, []);
+
+  const stop = () => {
+    generationRef.current += 1;
+    runnerRef.current?.dispose();
+    runnerRef.current = null;
+    setStatus('idle');
+    setStderr('');
+    setErrorDetails('');
+  };
+
+  const run = async () => {
+    if (status === 'running') return;
+    const generation = ++generationRef.current;
+    setStatus('running');
+    setStdout('Starting local Python runtime and loading NumPy…');
+    setStderr('');
+    setErrorDetails('');
+    try {
+      const runner = runnerRef.current ?? createPythonLabRunner({
+        createWorker: createPythonLabWorker,
+        timeoutMs: 30_000,
+      });
+      runnerRef.current = runner;
+      const result = await runner.run(source);
+      if (generation !== generationRef.current) return;
+      setStdout(result.stdout || (result.result ? String(result.result) : '(No output)'));
+      setStderr(result.stderr);
+      setStatus('complete');
+    } catch (error) {
+      if (generation !== generationRef.current) return;
+      const message = error instanceof Error ? error.message : 'Python execution failed.';
+      setStdout('');
+      setStderr(message);
+      setErrorDetails(error instanceof PythonLabRunnerError && error.traceback ? error.traceback : '');
+      setStatus('error');
+      runnerRef.current?.dispose();
+      runnerRef.current = null;
+    }
+  };
+
+  const reset = () => {
+    stop();
+    setSource(STARTER_CODE);
+    setStdout('');
+  };
+
+  return (
+    <Card className="mb-6 border border-brand-200 p-card-pad sm:p-card-pad-lg">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-brand-800">Guided coding practice · 40 min</p>
+          <Heading level={2} className="mt-1 text-lg font-semibold">NumPy field lab</Heading>
+          <p className="mt-1 max-w-2xl text-sm text-muted">Work through array dimensions, broadcasting, quality masks, missing values, valid counts and reproducible simulation. Predict what the code should do before you run it.</p>
+        </div>
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-muted">Objective: arrays and missing data</span>
+      </div>
+
+      <div className="mt-4 rounded-lg border border-border bg-slate-50 p-3 text-sm text-muted">
+        <p className="font-semibold text-ink">Your scientific checks</p>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>Explain why the shape is (time, latitude, longitude).</li>
+          <li>Justify axis 0 for a time mean; identify why an incompatible broadcast raises ValueError.</li>
+          <li>Exclude both NaN and -9999, then interpret each cell’s valid-observation count.</li>
+          <li>Explain why the same explicit random seed reproduces the perturbations.</li>
+        </ol>
+      </div>
+
+      <label htmlFor="cgei-numpy-python-editor" className="mt-4 block text-sm font-semibold text-ink">Python code</label>
+      <textarea
+        id="cgei-numpy-python-editor"
+        aria-label="Python code editor"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        value={source}
+        onChange={(event) => setSource(event.target.value)}
+        className="mt-2 min-h-[24rem] w-full resize-y rounded-lg border border-slate-300 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+      />
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="button" onClick={run} disabled={status === 'running' || !source.trim()}>
+          <Play className="mr-2 h-4 w-4" /> Run code
+        </Button>
+        {status === 'running' ? (
+          <Button type="button" variant="secondary" onClick={stop}>
+            <Square className="mr-2 h-4 w-4" /> Stop
+          </Button>
+        ) : null}
+        <Button type="button" variant="secondary" onClick={reset}>
+          <RotateCcw className="mr-2 h-4 w-4" /> Reset code
+        </Button>
+      </div>
+
+      <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-white">Output</span>
+          <span role="status" aria-live="polite" className="text-xs text-white">
+            {status === 'running' ? 'Running Python…' : status === 'complete' ? 'Execution complete' : status === 'error' ? 'Execution failed' : 'Ready'}
+          </span>
+        </div>
+        <pre className="min-h-20 whitespace-pre-wrap break-words pt-3 font-mono text-xs">{stdout || 'Run your code to see results here.'}</pre>
+        {stderr ? <pre className="mt-2 whitespace-pre-wrap break-words border-t border-slate-700 pt-2 font-mono text-xs text-danger-100">{stderr}</pre> : null}
+        {errorDetails ? <details className="mt-2"><summary className="cursor-pointer text-xs text-white">Technical traceback</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs text-white">{errorDetails}</pre></details> : null}
+      </div>
+
+      <p className="mt-3 text-xs leading-relaxed text-muted">Runs locally in a browser worker using the bundled Python/NumPy runtime. A worker keeps the interface responsive; it is <strong>not a secure sandbox</strong>. Do not run code you do not trust. Browser memory limits are not a hard resource quota.</p>
+    </Card>
+  );
+}
