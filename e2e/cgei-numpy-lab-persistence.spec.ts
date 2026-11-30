@@ -86,7 +86,10 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
         request.onerror = () => reject(request.error);
       });
       await new Promise<void>((resolve, reject) => {
-        const transaction = database.transaction('recovery', 'readwrite');
+        const transaction = database.transaction(['artifacts', 'recovery'], 'readwrite');
+        // Remove the starter draft created while initializing the lab so this
+        // fixture truly represents a recovery-only state.
+        transaction.objectStore('artifacts').delete('cgei-ds-a-52-numpy');
         transaction.objectStore('recovery').put({
           activityId: 'cgei-ds-a-52-numpy',
           source: 'print("recovered from recovery-only state")',
