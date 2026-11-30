@@ -50,7 +50,7 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
-    const code = 'import numpy as np\\nvalues = np.array([1, 2, 3])\\nprint(values.mean())';
+    const code = 'import numpy as np\nvalues = np.array([1, 2, 3])\nprint(values.mean())';
     const editor = page.getByLabel('Python code editor');
     await editor.fill(code);
 
