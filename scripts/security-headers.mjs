@@ -29,7 +29,7 @@ export function buildCsp(supabaseUrl) {
   if (supabaseUrl) connect.push(new URL(supabaseUrl).origin);
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "img-src 'self' data: blob:",
