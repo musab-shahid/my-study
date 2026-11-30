@@ -9,7 +9,7 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL;
 const cspConnect = supabaseUrl ? `connect-src 'self' ${new URL(supabaseUrl).origin}` : "connect-src 'self'";
 const previewCsp = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
