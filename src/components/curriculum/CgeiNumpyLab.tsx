@@ -21,8 +21,12 @@ print("shape:", temperature.shape)  # (time, latitude, longitude)
 time_mean = np.mean(temperature, axis=0)
 print("time mean:\\n", time_mean)
 
-# 3. Broadcast a time offset across each grid cell.
+# 3. Broadcasting works when trailing dimensions are equal or one.
 assert temperature.shape == (2, 2, 3)
+try:
+    incompatible = np.ones((2, 3)) + np.ones((4,))
+except ValueError as error:
+    print("incompatible broadcast:", type(error).__name__, error)
 
 # 4. Build a QA mask: valid means neither NaN nor the product fill value.
 observations = temperature.copy()
@@ -41,6 +45,18 @@ perturbation = rng.normal(0, 0.2, size=temperature.shape)
 print("same seed:", np.array_equal(
     perturbation, np.random.default_rng(seed=52).normal(0, 0.2, size=temperature.shape)
 ))
+
+# 6. Independent transfer: monthly rainfall at two unfamiliar stations (mm).
+# This array has a different shape and a different missingness pattern.
+rain_mm = np.array([
+    [12.0, 0.0],
+    [np.nan, 18.0],
+    [-9999.0, 7.0],
+    [4.0, np.nan],
+])
+# TODO: without copying the earlier result, create a valid mask that excludes
+# both NaN and -9999. Calculate per-station valid counts and means.
+# TODO: explain each denominator and one limitation of this short record.
 `;
 
 type RunState = 'idle' | 'running' | 'complete' | 'error';
