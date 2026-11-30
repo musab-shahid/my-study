@@ -178,7 +178,7 @@ export function CgeiNumpyLab() {
           </span>
         </div>
         <pre className="min-h-20 whitespace-pre-wrap break-words pt-3 font-mono text-xs">{stdout || 'Run your code to see results here.'}</pre>
-        {stderr ? <pre className="mt-2 whitespace-pre-wrap break-words border-t border-slate-700 pt-2 font-mono text-xs text-rose-300">{stderr}</pre> : null}
+        {stderr ? <pre className="mt-2 whitespace-pre-wrap break-words border-t border-slate-700 pt-2 font-mono text-xs text-danger-100">{stderr}</pre> : null}
         {errorDetails ? <details className="mt-2"><summary className="cursor-pointer text-xs text-slate-300">Technical traceback</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs text-slate-300">{errorDetails}</pre></details> : null}
       </div>
 
