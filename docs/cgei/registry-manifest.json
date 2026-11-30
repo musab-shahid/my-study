@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-09T15:27:08.449Z",
+  "generatedAt": "2026-11-29T09:54:00.000Z",
   "counts": {
     "subjects": 13,
     "units": 97,
@@ -2434,7 +2434,7 @@
     "cgei-ds-a-heat-transfer": "92a2f7087299405f4c79198dd68f0aaf1cbd0b84f9ccef58d893f25e97b72b70",
     "cgei-ds-a-clt-lln": "183f84869dce5fc6219e8003de4b886367455d2b7506bf1f85740eeec4826809",
     "cgei-ds-a-52-functions": "97f8821f7167f9044eb1b5015d7b6cf0d43ff4abb05c64c784fab0718894eda9",
-    "cgei-ds-a-52-numpy": "c6859aa60eff5a9a1097bf2928645ddbe2145b79ccbd82d75e8c7f51df0ec1a8",
+    "cgei-ds-a-52-numpy": "cada1f434690cda331d624cd48c9062d30be98c4235535a5786affcf3082dcd8",
     "cgei-ds-a-52-pkt-daily": "7712dba643dccb40ec12963adf0f77e7696e4bddbba1cd102d80194dc04d3b3f",
     "cgei-ds-a-52-package": "791e9a6c5b21434e4bbaa1eb6bead394b35f1a853b8ebf18a38b66d4335b46b0",
     "cgei-ds-a-52-regex": "99ab6eb8698bf9d0fac814507518045510ccbd87e1673a9c8f321f368be06be7",
