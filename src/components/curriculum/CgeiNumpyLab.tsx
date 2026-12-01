@@ -311,10 +311,10 @@ export function CgeiNumpyLab() {
           </Button>
         )}
       </div>
-      {saveState === 'conflict' && conflictSource !== null && (
+      {conflictSource !== null && (
         <section className="mt-3 rounded-lg border border-warning-100 bg-warning-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
           <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-ink">Your unsaved code from this tab is preserved</h3>
-          <p className="mt-1 text-xs leading-relaxed text-warning-700">Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.</p>
+          <p className="mt-1 text-xs leading-relaxed text-warning-700">{saveState === 'conflict' ? 'Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.' : 'The editor now contains the latest saved draft. Your earlier unsaved code remains below so you can copy it before leaving this page.'}</p>
           <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-ink">Unsaved code from this tab</label>
           <textarea
             id="cgei-numpy-conflict-source"
@@ -324,9 +324,11 @@ export function CgeiNumpyLab() {
             rows={8}
             className="mt-1 w-full resize-y rounded border border-warning-500 bg-white p-3 font-mono text-xs text-ink"
           />
-          <Button type="button" variant="secondary" onClick={loadLatestSavedDraft} className="mt-2">
-            Load latest saved draft
-          </Button>
+          {saveState === 'conflict' && (
+            <Button type="button" variant="secondary" onClick={loadLatestSavedDraft} className="mt-2">
+              Load latest saved draft
+            </Button>
+          )}
         </section>
       )}
       <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft is saved locally on this device. It is not part of your account cloud backup and does not sync to other devices. Execution output is not saved.</p>
