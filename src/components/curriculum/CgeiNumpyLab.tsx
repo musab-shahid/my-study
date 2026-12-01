@@ -282,7 +282,7 @@ export function CgeiNumpyLab() {
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-muted">Objective: arrays and missing data</span>
       </div>
 
-      <div className="mt-4 rounded-lg border border-border bg-slate-50 p-3 text-sm text-muted">
+      <div className="mt-4 rounded-lg border border-border bg-brand-50 p-3 text-sm text-muted">
         <p className="font-semibold text-ink">Your scientific checks</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>Explain why the shape is (time, latitude, longitude).</li>
