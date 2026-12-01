@@ -133,6 +133,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(submissions[0].sourceSnapshot).toBe(submittedSource);
     expect(submissions[0].responseEventIds).toHaveLength(7);
     expect(attemptEvents.every((event) => event.activityVersion === 2)).toBe(true);
+    expect(attemptEvents.every((event) => event.schemaVersion === 2)).toBe(true);
     expect(submissions[0]).not.toHaveProperty('score');
     expect(submissions[0]).not.toHaveProperty('mastery');
 
