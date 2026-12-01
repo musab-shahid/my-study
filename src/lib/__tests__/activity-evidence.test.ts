@@ -107,9 +107,13 @@ describe('CGEI activity evidence contract', () => {
         sourceSnapshot: 'import numpy as np\nprint(np.nanmean([12, 4]))',
         sourceSha256: 'b'.repeat(64),
         responseEventIds: [
+          createActivityEvidenceEventId(context.attemptId, 4),
           createActivityEvidenceEventId(context.attemptId, 5),
           createActivityEvidenceEventId(context.attemptId, 6),
           createActivityEvidenceEventId(context.attemptId, 7),
+          createActivityEvidenceEventId(context.attemptId, 8),
+          createActivityEvidenceEventId(context.attemptId, 9),
+          createActivityEvidenceEventId(context.attemptId, 10),
           createActivityEvidenceEventId(context.attemptId, 8),
           createActivityEvidenceEventId(context.attemptId, 9),
           createActivityEvidenceEventId(context.attemptId, 10),

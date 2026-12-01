@@ -9305,9 +9305,9 @@ export const assessments: CurriculumAssessment[] = [
     kind: "formative",
     title: "Array shapes and missingness check",
     purpose:
-      "Diagnose shape alignment, broadcasting errors, fill values and NaN-safe reductions.",
+      "Diagnose shape alignment, broadcasting errors, fill values, NaN-safe reductions and seeded reproducibility.",
     objectiveIds: ["cgei-ds-o-52-arrays"],
-    questionIds: ["cgei-ds-q-52-003", "cgei-ds-q-52-004", "cgei-ds-q-52-010"],
+    questionIds: ["cgei-ds-q-52-003", "cgei-ds-q-52-004", "cgei-ds-q-52-013"],
     activityIds: ["cgei-ds-a-52-numpy"],
     required: true,
   },

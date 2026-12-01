@@ -121,6 +121,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     ]);
     expect(responses.find((event) => event.responseType === 'broadcasting-diagnosis')?.value).toBe(diagnosis);
     expect(responses.find((event) => event.responseType === 'rainfall-interpretation')?.value).toBe(interpretation);
+    expect(responses.find((event) => event.responseType === 'shape-axis-rationale')?.value).toBe(shapeAxisRationale);
+    expect(responses.find((event) => event.responseType === 'missingness-rationale')?.value).toBe(missingnessRationale);
+    expect(responses.find((event) => event.responseType === 'reproducibility-rationale')?.value).toBe(reproducibilityRationale);
 
     const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
     expect(submissions).toHaveLength(1);

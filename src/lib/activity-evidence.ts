@@ -12,7 +12,10 @@ export type ActivityEvidenceResponseType =
   | 'broadcasting-diagnosis'
   | 'rainfall-valid-counts'
   | 'rainfall-means'
-  | 'rainfall-interpretation';
+  | 'rainfall-interpretation'
+  | 'shape-axis-rationale'
+  | 'missingness-rationale'
+  | 'reproducibility-rationale';
 
 export type ActivityExecutionOutcome = 'success' | 'error' | 'timeout' | 'stopped';
 
@@ -133,7 +136,11 @@ function isUniqueNonEmptyStringArray(value: unknown): value is string[] {
 }
 
 function isValidResponse(type: unknown, value: unknown): boolean {
-  if (type === 'broadcasting-diagnosis' || type === 'rainfall-interpretation') {
+  if (type === 'broadcasting-diagnosis'
+      || type === 'rainfall-interpretation'
+      || type === 'shape-axis-rationale'
+      || type === 'missingness-rationale'
+      || type === 'reproducibility-rationale') {
     return isNonEmptyString(value);
   }
   if (type === 'rainfall-valid-counts') {

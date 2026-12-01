@@ -23,7 +23,7 @@ const NUMPY_ASSESSMENT_ID = 'cgei-ds-assess-52-arrays';
 const NUMPY_OBJECTIVE_IDS = ['cgei-ds-o-52-arrays'];
 const NUMPY_ATTEMPT_META_KEY = 'my-study-cgei-numpy-attempt-v1';
 const NUMPY_RESPONSE_DRAFT_KEY = 'my-study-cgei-numpy-response-draft-v1';
-const NUMPY_ACTIVITY_VERSION = 1;
+const NUMPY_ACTIVITY_VERSION = 2;
 
 type NumpyAttemptMeta = { attemptId: string; sessionId: string; submitted: boolean };
 type NumpyResponseDraft = {
@@ -31,6 +31,9 @@ type NumpyResponseDraft = {
   prediction: string;
   revealedHint: number;
   diagnosis: string;
+  shapeAxisRationale: string;
+  missingnessRationale: string;
+  reproducibilityRationale: string;
   rainfallCounts: string;
   rainfallMeans: string;
   rainfallInterpretation: string;
@@ -115,6 +118,9 @@ export function CgeiNumpyLab() {
   const [predictionFeedback, setPredictionFeedback] = useState('');
   const [revealedHint, setRevealedHint] = useState(0);
   const [diagnosis, setDiagnosis] = useState('');
+  const [shapeAxisRationale, setShapeAxisRationale] = useState('');
+  const [missingnessRationale, setMissingnessRationale] = useState('');
+  const [reproducibilityRationale, setReproducibilityRationale] = useState('');
   const [rainfallCounts, setRainfallCounts] = useState('');
   const [rainfallMeans, setRainfallMeans] = useState('');
   const [rainfallInterpretation, setRainfallInterpretation] = useState('');
@@ -178,6 +184,9 @@ export function CgeiNumpyLab() {
       prediction,
       revealedHint,
       diagnosis,
+      shapeAxisRationale,
+      missingnessRationale,
+      reproducibilityRationale,
       rainfallCounts,
       rainfallMeans,
       rainfallInterpretation,
@@ -196,8 +205,9 @@ export function CgeiNumpyLab() {
     const means = rainfallMeans.split(/[,\\s]+/).filter(Boolean).map(Number);
     if (!diagnosis.trim() || counts.length !== 2 || counts.some((value) => !Number.isSafeInteger(value) || value < 0)
         || means.length !== 2 || means.some((value) => !Number.isFinite(value))
-        || !rainfallInterpretation.trim() || !source.trim()) {
-      setEvidenceError('Complete all four written response fields and keep a non-empty code draft before saving the attempt.');
+        || !rainfallInterpretation.trim() || !shapeAxisRationale.trim()
+        || !missingnessRationale.trim() || !reproducibilityRationale.trim() || !source.trim()) {
+      setEvidenceError('Complete all seven written response fields and keep a non-empty code draft before saving the attempt.');
       return;
     }
     submissionInFlightRef.current = true;
@@ -209,6 +219,9 @@ export function CgeiNumpyLab() {
           { responseType: 'rainfall-valid-counts', value: counts },
           { responseType: 'rainfall-means', value: means },
           { responseType: 'rainfall-interpretation', value: rainfallInterpretation.trim() },
+          { responseType: 'shape-axis-rationale', value: shapeAxisRationale.trim() },
+          { responseType: 'missingness-rationale', value: missingnessRationale.trim() },
+          { responseType: 'reproducibility-rationale', value: reproducibilityRationale.trim() },
         ];
         const firstSequence = sequenceRef.current;
         const responseEvents = responseValues.map((response, index) => ({
@@ -314,6 +327,9 @@ export function CgeiNumpyLab() {
               }
               if (typeof draft.revealedHint === 'number') setRevealedHint(Math.max(0, Math.min(2, draft.revealedHint)));
               if (typeof draft.diagnosis === 'string') setDiagnosis(draft.diagnosis);
+              if (typeof draft.shapeAxisRationale === 'string') setShapeAxisRationale(draft.shapeAxisRationale);
+              if (typeof draft.missingnessRationale === 'string') setMissingnessRationale(draft.missingnessRationale);
+              if (typeof draft.reproducibilityRationale === 'string') setReproducibilityRationale(draft.reproducibilityRationale);
               if (typeof draft.rainfallCounts === 'string') setRainfallCounts(draft.rainfallCounts);
               if (typeof draft.rainfallMeans === 'string') setRainfallMeans(draft.rainfallMeans);
               if (typeof draft.rainfallInterpretation === 'string') setRainfallInterpretation(draft.rainfallInterpretation);
@@ -337,6 +353,9 @@ export function CgeiNumpyLab() {
       prediction,
       revealedHint,
       diagnosis,
+      shapeAxisRationale,
+      missingnessRationale,
+      reproducibilityRationale,
       rainfallCounts,
       rainfallMeans,
       rainfallInterpretation,
@@ -346,7 +365,7 @@ export function CgeiNumpyLab() {
     } catch {
       setEvidenceError('Your written-response draft could not be saved in this browser.');
     }
-  }, [evidenceReady, prediction, revealedHint, diagnosis, rainfallCounts, rainfallMeans, rainfallInterpretation]);
+  }, [evidenceReady, prediction, revealedHint, diagnosis, shapeAxisRationale, missingnessRationale, reproducibilityRationale, rainfallCounts, rainfallMeans, rainfallInterpretation]);
 
   useEffect(() => {
     let active = true;
@@ -683,6 +702,44 @@ export function CgeiNumpyLab() {
         />
       </section>
 
+      <section className="mt-3 rounded-lg border border-border bg-white p-3" aria-labelledby="cgei-numpy-reasoning-title">
+        <h3 id="cgei-numpy-reasoning-title" className="text-sm font-semibold text-ink">Explain your scientific checks</h3>
+        <p className="mt-1 text-sm text-muted">These short explanations preserve the reasoning behind your code and results. They are recorded as written evidence, not automatically graded.</p>
+        <label htmlFor="cgei-numpy-shape-axis-rationale" className="mt-3 block text-sm font-medium text-ink">Shape and time-axis reasoning</label>
+        <textarea
+          id="cgei-numpy-shape-axis-rationale"
+          aria-label="Shape and time-axis reasoning"
+          disabled={attemptSaved}
+          value={shapeAxisRationale}
+          onChange={(event) => { setShapeAxisRationale(event.target.value); persistResponseDraft({ shapeAxisRationale: event.target.value }); }}
+          placeholder="Name the time, latitude and longitude axes; explain why axis 0 is time."
+          rows={2}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <label htmlFor="cgei-numpy-missingness-rationale" className="mt-3 block text-sm font-medium text-ink">Missing-value and denominator reasoning</label>
+        <textarea
+          id="cgei-numpy-missingness-rationale"
+          aria-label="Missing-value and denominator reasoning"
+          disabled={attemptSaved}
+          value={missingnessRationale}
+          onChange={(event) => { setMissingnessRationale(event.target.value); persistResponseDraft({ missingnessRationale: event.target.value }); }}
+          placeholder="Explain why NaN and -9999 are excluded, why zero rainfall is valid, and how each valid count determines its mean denominator."
+          rows={3}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <label htmlFor="cgei-numpy-reproducibility-rationale" className="mt-3 block text-sm font-medium text-ink">Seeded reproducibility reasoning</label>
+        <textarea
+          id="cgei-numpy-reproducibility-rationale"
+          aria-label="Seeded reproducibility reasoning"
+          disabled={attemptSaved}
+          value={reproducibilityRationale}
+          onChange={(event) => { setReproducibilityRationale(event.target.value); persistResponseDraft({ reproducibilityRationale: event.target.value }); }}
+          placeholder="Explain what the same seed demonstrates and why it does not establish scientific validity."
+          rows={2}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+      </section>
+
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-transfer-title">
         <h3 id="cgei-numpy-transfer-title" className="text-sm font-semibold text-ink">Independent transfer: rainfall</h3>
         <p className="mt-1 text-sm text-muted">Apply the same scientific reasoning to monthly rainfall at two stations. This task has a different shape and missingness pattern from the worked example. First write and run your own NumPy solution in the editor above; then use these fields to check your numerical results.</p>
@@ -726,7 +783,7 @@ export function CgeiNumpyLab() {
 
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-evidence-title">
         <h3 id="cgei-numpy-evidence-title" className="text-sm font-semibold text-ink">Save your practical attempt</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and four written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and seven written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
         <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId} className="mt-3">
           {attemptSaved ? 'Practical attempt saved' : 'Save practical attempt'}
         </Button>
