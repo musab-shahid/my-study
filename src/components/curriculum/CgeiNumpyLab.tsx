@@ -217,7 +217,8 @@ export function CgeiNumpyLab() {
     if (!evidenceReady || attemptSaved || submissionInFlightRef.current || !attemptRef.current) return;
     const counts = rainfallCounts.split(/[,\\s]+/).filter(Boolean).map(Number);
     const means = rainfallMeans.split(/[,\\s]+/).filter(Boolean).map(Number);
-    if (!prediction.trim() || !predictionFeedback || !predictionEvidenceSaved || !hasExecuted
+    if (!prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'
+        || !predictionEvidenceSaved || !hasExecuted
         || !diagnosis.trim() || counts.length !== 2 || counts.some((value) => !Number.isSafeInteger(value) || value < 0)
         || means.length !== 2 || means.some((value) => !Number.isFinite(value))
         || !rainfallInterpretation.trim() || !shapeAxisRationale.trim()
@@ -827,7 +828,7 @@ export function CgeiNumpyLab() {
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-evidence-title">
         <h3 id="cgei-numpy-evidence-title" className="text-sm font-semibold text-ink">Save your practical attempt</h3>
         <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and seven written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
-        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId || !prediction.trim() || !predictionEvidenceSaved || !hasExecuted} className="mt-3">
+        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId || !prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).' || !predictionEvidenceSaved || !hasExecuted} className="mt-3">
           {attemptSaved ? 'Practical attempt saved' : 'Save practical attempt'}
         </Button>
         <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">{!evidenceReady ? 'Preparing local attempt evidence…' : attemptSaved ? 'Attempt saved on this device.' : evidenceError || 'Attempt is not yet submitted.'}</p>
