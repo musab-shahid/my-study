@@ -117,6 +117,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(submissions).toHaveLength(1);
     expect(submissions[0].sourceSnapshot).toBe(submittedSource);
     expect(submissions[0].responseEventIds).toHaveLength(4);
+    expect(submissions[0]).not.toHaveProperty('score');
+    expect(submissions[0]).not.toHaveProperty('mastery');
 
     const countBeforeReload = attemptEvents.length;
     await page.reload();
