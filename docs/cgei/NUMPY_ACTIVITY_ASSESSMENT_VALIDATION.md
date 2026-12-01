@@ -43,7 +43,7 @@ After masking, the per-cell valid counts are:
 The corresponding per-cell temporal means are:
 
 ```text
-[[24.5, 25.0, 26.5],
+[[24.5, 26.0, 26.5],
  [25.0, 26.0, 26.5]]
 ```
 
