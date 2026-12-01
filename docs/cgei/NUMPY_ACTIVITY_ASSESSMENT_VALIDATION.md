@@ -75,7 +75,7 @@ The example uses `numpy.random.default_rng(seed=52)` twice and compares the gene
 ## Evidence and versioning boundaries
 
 - New practical attempts use activity version 2.
-- The evidence log remains append-only. Existing version-1 events are preserved; new events record their own activity version.
+- The evidence log remains append-only. Existing schema/activity version-1 events remain valid; new events use schema version 2 and activity version 2. Replay accepts monotonic schema/activity version upgrades within an attempt and rejects downgrades, without rewriting earlier events.
 - Submission stores the seven distinct written responses and references their event IDs, alongside the immutable source snapshot and source hash.
 - Free-text responses are not automatically graded. No score, rubric weight, mastery update or progression decision is introduced.
 - Practical drafts and evidence remain local to the current device; this change does not add cloud sync.

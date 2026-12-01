@@ -5,7 +5,7 @@
  * predictions, hints, executions, written responses and submissions are not
  * reduced to quiz correctness or automatically converted into mastery.
  */
-export const ACTIVITY_EVIDENCE_SCHEMA_VERSION = 1;
+export const ACTIVITY_EVIDENCE_SCHEMA_VERSION = 2;
 export const ACTIVITY_EVIDENCE_MAX_SOURCE_BYTES = 256 * 1024;
 
 export type ActivityEvidenceResponseType =
@@ -135,7 +135,15 @@ function isUniqueNonEmptyStringArray(value: unknown): value is string[] {
     && new Set(value).size === value.length;
 }
 
-function isValidResponse(type: unknown, value: unknown): boolean {
+const LEGACY_ACTIVITY_EVIDENCE_RESPONSE_TYPES = new Set([
+  'broadcasting-diagnosis',
+  'rainfall-valid-counts',
+  'rainfall-means',
+  'rainfall-interpretation',
+]);
+
+function isValidResponse(type: unknown, value: unknown, schemaVersion: number): boolean {
+  if (schemaVersion === 1 && !LEGACY_ACTIVITY_EVIDENCE_RESPONSE_TYPES.has(String(type))) return false;
   if (type === 'broadcasting-diagnosis'
       || type === 'rainfall-interpretation'
       || type === 'shape-axis-rationale'
@@ -162,7 +170,7 @@ export function validateActivityEvidenceEvent(
   if (!isRecord(value)) return { valid: false, errors: ['invalid_event'] };
 
   const errors: ActivityEvidenceValidationError[] = [];
-  if (value.schemaVersion !== ACTIVITY_EVIDENCE_SCHEMA_VERSION) errors.push('invalid_schemaVersion');
+  if (value.schemaVersion !== 1 && value.schemaVersion !== ACTIVITY_EVIDENCE_SCHEMA_VERSION) errors.push('invalid_schemaVersion');
   const expectedId = isNonEmptyString(value.attemptId) && isNonNegativeInteger(value.sequence)
     ? createActivityEvidenceEventId(value.attemptId, value.sequence)
     : null;
@@ -196,7 +204,7 @@ export function validateActivityEvidenceEvent(
           || !isNonEmptyString(value.runtimeVersion)) errors.push('invalid_execution');
       break;
     case 'response_submitted':
-      if (!isValidResponse(value.responseType, value.value)) errors.push('invalid_response');
+      if (!isValidResponse(value.responseType, value.value, value.schemaVersion as number)) errors.push('invalid_response');
       break;
     case 'activity_submitted': {
       const sourceBytes = typeof value.sourceSnapshot === 'string'
@@ -619,6 +627,8 @@ export function setDefaultActivityEvidenceLogForTests(log: ActivityEvidenceLog |
 }
 
 export interface ActivityAttemptReplay {
+  /** Highest evidence schema version observed in this append-only attempt. */
+  schemaVersion: number;
   attemptId: string;
   sessionId: string;
   activityId: string;
@@ -648,6 +658,7 @@ export function replayActivityAttempt(
   const ordered = [...selected].sort((a, b) => a.sequence - b.sequence);
   const seenSequences = new Set<number>();
   const first = ordered[0];
+  let latestSchemaVersion = first.schemaVersion;
   let latestActivityVersion = first.activityVersion;
   for (const event of ordered) {
     const validation = validateActivityEvidenceEvent(event);
@@ -676,6 +687,14 @@ export function replayActivityAttempt(
         event.id,
       );
     }
+    if (event.schemaVersion < latestSchemaVersion) {
+      throw new ActivityEvidencePersistenceError(
+        'batch_conflict',
+        `Attempt ${attemptId} contains an evidence-schema downgrade.`,
+        event.id,
+      );
+    }
+    latestSchemaVersion = event.schemaVersion;
     if (event.activityVersion < latestActivityVersion) {
       throw new ActivityEvidencePersistenceError(
         'batch_conflict',
@@ -703,6 +722,7 @@ export function replayActivityAttempt(
   }
 
   return {
+    schemaVersion: latestSchemaVersion,
     attemptId,
     sessionId: first.sessionId,
     activityId: first.activityId,
