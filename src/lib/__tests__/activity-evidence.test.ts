@@ -245,8 +245,8 @@ describe('CGEI activity evidence contract', () => {
     const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 2, activityVersion: 2 };
     const response = {
       ...makeEvent(1, 'response_submitted', {
-        responseType: 'shape-axis-rationale',
-        value: 'Axis 0 indexes time.',
+        responseType: 'broadcasting-diagnosis',
+        value: 'The trailing dimensions are incompatible.',
       }),
       schemaVersion: 1,
       activityVersion: 1,
