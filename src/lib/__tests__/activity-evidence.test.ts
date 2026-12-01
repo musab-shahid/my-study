@@ -159,6 +159,38 @@ describe('CGEI activity evidence contract', () => {
     assert.equal(await log.count(), 0);
   });
 
+  it('replays an immutable submission only when its referenced responses are present', () => {
+    const counts = makeEvent(1, 'response_submitted', {
+      responseType: 'rainfall-valid-counts',
+      value: [2, 3],
+    });
+    const means = makeEvent(2, 'response_submitted', {
+      responseType: 'rainfall-means',
+      value: [8, 25 / 3],
+    });
+    const submitted = makeEvent(3, 'activity_submitted', {
+      sourceSnapshot: 'import numpy as np\\nprint("submitted")',
+      sourceSha256: 'e'.repeat(64),
+      responseEventIds: [counts.id, means.id],
+      assistance: { hintsRevealed: 2, codeRuns: 3 },
+    });
+    const replay = replayActivityAttempt([
+      makeEvent(0, 'activity_started'),
+      counts,
+      means,
+      submitted,
+    ], context.attemptId);
+    assert.equal(replay.submission?.id, submitted.id);
+    assert.deepEqual(replay.submission?.responseEventIds, [counts.id, means.id]);
+    assert.equal(replay.submission?.sourceSnapshot, 'import numpy as np\\nprint("submitted")');
+
+    assert.throws(
+      () => replayActivityAttempt([makeEvent(0, 'activity_started'), counts, submitted], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
   it('replays an attempt in sequence order and preserves responses, hints and execution history without scoring', async () => {
     const events = [
       makeEvent(0, 'activity_started'),
