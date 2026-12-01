@@ -315,7 +315,7 @@ export function CgeiNumpyLab() {
         <section className="mt-3 rounded-lg border border-warning-100 bg-warning-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
           <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-ink">Your unsaved code from this tab is preserved</h3>
           <p className="mt-1 text-xs leading-relaxed text-warning-700">Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.</p>
-          <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-amber-950">Unsaved code from this tab</label>
+          <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-ink">Unsaved code from this tab</label>
           <textarea
             id="cgei-numpy-conflict-source"
             aria-label="Unsaved code from this tab"
