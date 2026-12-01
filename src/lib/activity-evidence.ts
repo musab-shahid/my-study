@@ -624,6 +624,7 @@ export interface ActivityAttemptReplay {
   activityId: string;
   assessmentId?: string;
   objectiveIds: string[];
+  /** Highest activity version observed in this append-only attempt. */
   activityVersion: number;
   started: boolean;
   hintIds: string[];
@@ -647,6 +648,7 @@ export function replayActivityAttempt(
   const ordered = [...selected].sort((a, b) => a.sequence - b.sequence);
   const seenSequences = new Set<number>();
   const first = ordered[0];
+  let latestActivityVersion = first.activityVersion;
   for (const event of ordered) {
     const validation = validateActivityEvidenceEvent(event);
     if (!validation.valid) {
@@ -667,7 +669,6 @@ export function replayActivityAttempt(
     if (event.sessionId !== first.sessionId
         || event.activityId !== first.activityId
         || event.assessmentId !== first.assessmentId
-        || event.activityVersion !== first.activityVersion
         || JSON.stringify(event.objectiveIds) !== JSON.stringify(first.objectiveIds)) {
       throw new ActivityEvidencePersistenceError(
         'batch_conflict',
@@ -675,6 +676,14 @@ export function replayActivityAttempt(
         event.id,
       );
     }
+    if (event.activityVersion < latestActivityVersion) {
+      throw new ActivityEvidencePersistenceError(
+        'batch_conflict',
+        `Attempt ${attemptId} contains an activity-version downgrade.`,
+        event.id,
+      );
+    }
+    latestActivityVersion = event.activityVersion;
   }
 
   const responses = ordered.filter((event): event is ActivityResponseEvidence => event.kind === 'response_submitted');
@@ -699,7 +708,7 @@ export function replayActivityAttempt(
     activityId: first.activityId,
     assessmentId: first.assessmentId,
     objectiveIds: [...first.objectiveIds],
-    activityVersion: first.activityVersion,
+    activityVersion: latestActivityVersion,
     started: ordered.some((event) => event.kind === 'activity_started'),
     hintIds: ordered
       .filter((event): event is HintRevealedEvidence => event.kind === 'hint_revealed')
