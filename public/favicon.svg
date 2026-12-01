@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Canonical My Study mark: open book + check on brand-700. Used by AppBrand and PWA icons. -->
+  <rect width="512" height="512" rx="112" fill="#0369a1"/>
+  <g fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 176c-34-24-74-34-122-30v174c48-4 88 6 122 30 34-24 74-34 122-30V146c-48-4-88 6-122 30Z"/>
+    <path d="M256 176v174"/>
+    <path d="m307 239 22 22 45-50" stroke="#ffffff" stroke-width="24"/>
+  </g>
+</svg>

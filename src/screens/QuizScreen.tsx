@@ -1,0 +1,1231 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { CheckCircle2, RotateCcw, ArrowLeft, Clock, Brain, AlertTriangle, Keyboard, X } from 'lucide-react';
+import { useRouter } from '@/router';
+import { useData } from '@/hooks/useData';
+import { allQuestions } from '@/data/questions';
+import { getTopic } from '@/data/topics';
+import { useSubjectData } from '@/hooks/useSubjectData';
+import { subjectMap } from '@/data/subjects';
+import { BackButton, Breadcrumbs } from '@/components/layout/Breadcrumbs';
+import { PageContainer, Card, ProgressBar, Button, EmptyState, LoadingSpinner, IconButton } from '@/components/ui';
+import { loadAllQuestions, loadSubjectQuestions, loadQuestionsForTopic } from '@/data/lazy-data';
+import type { DifficultyFilter, PracticeMode, TimeLimitSetting, SubjectId, Question } from '@/types';
+// SubjectId used for workspace scope checks
+import { quizSignature } from '@/lib/quiz-signature';
+import { filterRestoredQuestions } from '@/lib/quiz-pool';
+import {
+  shouldRequeueHighConfidenceMiss,
+  planRequeueInsert,
+  insertQuestionAt,
+  scheduleNextDayHcMiss,
+  cloneQuestionForRequeue,
+} from '@/lib/hypercorrection-requeue';
+import { resolveLearningScope } from '@/lib/learning-scope';
+import {
+  questionsMatchRequest,
+  reconcileRestoredDraft,
+  gradeAnswer,
+  normalizeTypedAnswer,
+  typedAnswerIndex,
+  type QuizSessionSnapshot,
+} from '@/lib/quiz-session';
+import { instantiatePool } from '@/lib/quant-template';
+import { buildBreakdown, clearQuizProgress, loadQuizProgress, saveQuizProgress, type QuizProgressSnapshot, type ReviewAttemptRecord, type SavedQuizProgress } from '@/lib/quiz-progress';
+import { flushPendingSave } from '@/lib/storage';
+import { resolveQuizInitUiPhase } from '@/lib/quiz-init-ui';
+import { validateQuizParams, shuffleQuestionOptions, pickQuestions } from '@/lib/quiz-selection';
+import { QuizResults, type ResultsData, type AnswerRecord } from '@/components/quiz/QuizResults';
+import { QuizQuestionPanel } from '@/components/quiz/QuizQuestionPanel';
+import { dualWriteQuizAttemptsFireAndForget } from '@/lib/dual-write';
+import { unpackMatchSelect } from '@/components/quiz/MatchingOptions';
+
+
+
+interface QuizState extends QuizProgressSnapshot {
+  selectedIndices: number[];
+  checked: boolean;
+  /** True while waiting for optional confidence before revealing feedback. */
+  awaitingConfidence: boolean;
+  /** Epoch ms when the current item was shown (for latency). */
+  itemShownAt: number;
+  startTime: number;
+  /** Question ids already re-inserted this session (at most once each). */
+  requeuedIds: string[];
+  /** Banner after scheduling a hypercorrection re-show. */
+  requeueNotice: string | null;
+  /** Typed answer for the current fill_blank / calculation item. */
+  typedAnswer: string;
+}
+
+function isTypedAnswerQuestion(q: Question): boolean {
+  return q.type === 'fill_blank' || q.type === 'calculation';
+}
+
+
+
+export function QuizScreen({ mode, topicId, topicIds, scope, subjectId, count, difficulty, timeLimit, wrongPool }: {
+  mode: PracticeMode;
+  topicId?: string;
+  topicIds?: string[];
+  scope?: 'subject' | 'all';
+  subjectId?: string;
+  count?: number | 'all';
+  difficulty?: DifficultyFilter;
+  timeLimit?: TimeLimitSetting;
+  wrongPool?: boolean;
+}) {
+  const { back, canGoBack, navigate } = useRouter();
+  /** Prefer in-app stack; from Home CTAs (3-min / recommendation) fall back to Home. */
+  const exitToOrigin = useCallback(() => {
+    if (canGoBack) back();
+    else navigate({ screen: 'home', parent: null });
+  }, [canGoBack, back, navigate]);
+  const { recordQuiz, data } = useData();
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const sd = useSubjectData();
+  const learningScope = resolveLearningScope(data);
+  const activeTrack = learningScope?.trackId ?? null;
+  const activeExamId = learningScope?.examId ?? null;
+  const [state, setState] = useState<QuizState | null>(null);
+  const [finished, setFinished] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [showKeysHelp, setShowKeysHelp] = useState(false);
+  const exitModalRef = useRef<HTMLDivElement>(null);
+  const keysHelpModalRef = useRef<HTMLDivElement>(null);
+  const [results, setResults] = useState<ResultsData | null>(null);
+
+  // Snapshot question results once at mount — do not rewrite every render
+  const questionResultsSnapshot = useRef(data.questionResults);
+  // Lock track for this quiz session so mid-quiz track switches do not re-init
+  /** Locked at init/resume — one workspace for the whole session */
+  const sessionRef = useRef<QuizSessionSnapshot | null>(null);
+  const trackRef = useRef(activeTrack);
+
+  // Refs for stable handlers in keyboard / timer effects
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const finishedRef = useRef(finished);
+  finishedRef.current = finished;
+  const finishQuizRef = useRef<(s: QuizState, a: AnswerRecord[]) => void>(() => {});
+  // Debounce for second-tap check / third-tap next (avoids accidental double-taps)
+  const lastTapRef = useRef<{ idx: number; at: number } | null>(null);
+  const TAP_DEBOUNCE_MS = 280;
+  // Guard against StrictMode double-invocation of setState updaters
+  const recordedRef = useRef(false);
+  const submittedReviewAttemptsRef = useRef<Set<string>>(new Set());
+
+  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questionsLoadError, setQuestionsLoadError] = useState(false);
+  const [resumeOffer, setResumeOffer] = useState<SavedQuizProgress | null>(null);
+  const resumePendingRef = useRef(false);
+  const exitPauseStartedRef = useRef<number | null>(null);
+  const [retakeEmpty, setRetakeEmpty] = useState(false);
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
+
+  const initQuiz = useCallback(() => {
+    if (resumePendingRef.current) return;
+    recordedRef.current = false;
+    // Prefer existing locked session workspace (mid-session membership changes must not re-scope)
+    let snap = sessionRef.current;
+    if (!snap) {
+      const ls = resolveLearningScope(dataRef.current);
+      if (!ls) {
+        setState(null);
+        setFinished(false);
+        setResults(null);
+        sessionRef.current = null;
+        return;
+      }
+      snap = {
+        trackId: ls.trackId,
+        examId: ls.examId,
+        allowedSubjectIds: Array.from(ls.subjectIds),
+        scopeInput: { trackId: ls.trackId, examId: ls.examId },
+      };
+      sessionRef.current = snap;
+      trackRef.current = ls.trackId;
+    }
+    const pool = pickQuestions(
+      mode, topicId, topicIds, scope, subjectId, count, difficulty, wrongPool,
+      questionResultsSnapshot.current, snap.trackId, dataRef.current.topicProgress,
+      new Set(snap.allowedSubjectIds), snap.scopeInput,
+    );
+    // Phase D: materialize quant templates (new numbers); strength stays on base id
+    const sessionSeed = `${Date.now()}-${mode}-${topicId ?? subjectId ?? 'all'}`;
+    const materialized = instantiatePool(pool, sessionSeed);
+    const optionOrders: number[][] = [];
+    const qs = materialized.map((q) => {
+      const { question, order } = shuffleQuestionOptions(q);
+      optionOrders.push(order);
+      return question;
+    });
+    const startedAt = Date.now();
+    const reviewSessionId = `quiz_${startedAt}_${Math.random().toString(36).slice(2, 10)}`;
+    setState({ questions: qs, optionOrders, currentIdx: 0, selectedIndices: [], checked: false, awaitingConfidence: false, itemShownAt: startedAt, reviewSessionId, answers: [], reviewAttempts: [], startTime: startedAt, elapsed: 0, requeuedIds: [], requeueNotice: null, typedAnswer: '' });
+    setFinished(false);
+    setResults(null);
+  }, [mode, topicId, topicIds, scope, subjectId, count, difficulty, wrongPool]);
+
+  // Check for saved quiz progress on mount — only offer resume if full signature matches
+  useEffect(() => {
+    const saved = loadQuizProgress();
+    if (!saved || (saved.answers.length === 0 && !saved.elapsedSeconds)) return;
+    // Without an active workspace, do not discard a potentially valid draft
+    if (!activeTrack) return;
+    const currentSig = quizSignature({
+      mode, topicId, topicIds, scope, subjectId, count, difficulty, wrongPool,
+      track: activeTrack, examId: activeExamId, timeLimit,
+    });
+    const savedSig = quizSignature({
+      mode: saved.mode,
+      topicId: saved.topicId,
+      topicIds: saved.topicIds,
+      scope: saved.scope,
+      subjectId: saved.subjectId,
+      count: saved.count,
+      difficulty: saved.difficulty,
+      wrongPool: saved.wrongPool,
+      track: saved.track,
+      examId: saved.examId ?? null,
+      timeLimit: saved.timeLimit,
+    });
+    if (currentSig === savedSig) {
+      resumePendingRef.current = true;
+      setResumeOffer(saved);
+    } else {
+      resumePendingRef.current = false;
+      // Only clear when we can positively prove mismatch against a real workspace
+      clearQuizProgress();
+      setResumeOffer(null);
+    }
+  }, [mode, topicId, topicIds, scope, subjectId, count, difficulty, wrongPool, activeTrack, activeExamId, timeLimit]);
+
+  // Save quiz progress whenever submitted answers, attempt history, or currentIdx changes
+  const checkpointQuiz = useCallback(() => {
+    const currentState = stateRef.current;
+    if (currentState && !finishedRef.current && !recordedRef.current && !resumePendingRef.current && currentState.questions.length > 0) {
+      const sess = sessionRef.current;
+      if (!sess) return;
+      const now = exitPauseStartedRef.current ?? Date.now();
+      const elapsed = Math.max(currentState.elapsed, Math.floor((now - currentState.startTime) / 1000));
+      const saved = saveQuizProgress(
+        { ...currentState, elapsed }, mode, topicId, subjectId, topicIds, scope, count, difficulty, timeLimit, wrongPool,
+        sess.trackId,
+        sess.examId,
+      );
+      setDraftSaveFailed(!saved);
+    }
+  }, [mode, topicId, subjectId, topicIds, scope, count, difficulty, timeLimit, wrongPool]);
+
+  useEffect(() => {
+    checkpointQuiz();
+  }, [checkpointQuiz, state?.answers, state?.reviewAttempts, state?.currentIdx, finished]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') checkpointQuiz();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', checkpointQuiz);
+    return () => {
+      checkpointQuiz();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', checkpointQuiz);
+    };
+  }, [checkpointQuiz]);
+
+  const resumeQuiz = useCallback(async () => {
+    const saved = resumeOffer;
+    if (!saved) return;
+    setResumeOffer(null);
+    setQuestionsLoading(true);
+    try {
+      if (saved.mode === 'topic' && saved.topicId) {
+        await loadQuestionsForTopic(saved.topicId);
+      } else if (saved.scope === 'subject' && saved.subjectId) {
+        await loadSubjectQuestions(saved.subjectId as SubjectId);
+      } else {
+        await loadAllQuestions();
+      }
+    } catch (err) {
+      console.error('Failed to load questions for resume:', err);
+      setQuestionsLoading(false);
+      setResumeOffer(saved);
+      return;
+    }
+    resumePendingRef.current = false;
+    const ls = resolveLearningScope(data);
+    if (!ls) {
+      clearQuizProgress();
+      setQuestionsLoading(false);
+      initQuiz();
+      return;
+    }
+    // Draft workspace must match current canonical workspace
+    if ((saved.track ?? null) !== ls.trackId || (saved.examId ?? null) !== (ls.examId ?? null)) {
+      clearQuizProgress();
+      setQuestionsLoading(false);
+      initQuiz();
+      return;
+    }
+    const snap: QuizSessionSnapshot = {
+      trackId: ls.trackId,
+      examId: ls.examId,
+      allowedSubjectIds: Array.from(ls.subjectIds),
+      scopeInput: { trackId: ls.trackId, examId: ls.examId },
+    };
+    sessionRef.current = snap;
+    trackRef.current = ls.trackId;
+    const allQs = allQuestions();
+    const scoped = filterRestoredQuestions(
+      allQs,
+      saved.questionIds,
+      new Set(snap.allowedSubjectIds),
+      snap.scopeInput,
+    );
+    if (!scoped || scoped.length === 0) {
+      clearQuizProgress();
+      setQuestionsLoading(false);
+      initQuiz();
+      return;
+    }
+    if (!questionsMatchRequest(scoped, {
+      mode: saved.mode,
+      topicId: saved.topicId,
+      topicIds: saved.topicIds,
+      scope: saved.scope,
+      subjectId: saved.subjectId,
+      difficulty: saved.difficulty,
+      wrongPool: saved.wrongPool,
+    }, dataRef.current.questionResults)) {
+      clearQuizProgress();
+      setQuestionsLoading(false);
+      initQuiz();
+      return;
+    }
+    const bankQuestions = scoped;
+    const reconciled = reconcileRestoredDraft(bankQuestions, saved);
+    if (!reconciled.ok) {
+      clearQuizProgress();
+      setQuestionsLoading(false);
+      initQuiz();
+      return;
+    }
+    recordedRef.current = false;
+    const resumedElapsed = Math.max(0, saved.elapsedSeconds ?? 0);
+    const resumedAt = Date.now();
+    const reviewSessionId = saved.reviewSessionId ?? `quiz_resume_${resumedAt}_${Math.random().toString(36).slice(2, 10)}`;
+    const currentAttempt = reconciled.reviewAttempts?.find((attempt) => attempt.questionIndex === saved.currentIdx);
+    setState({
+      questions: reconciled.questions,
+      optionOrders: reconciled.optionOrders,
+      currentIdx: Math.min(saved.currentIdx, reconciled.questions.length - 1),
+      selectedIndices: currentAttempt?.selectedIndices ?? [],
+      checked: Boolean(currentAttempt),
+      awaitingConfidence: false,
+      itemShownAt: resumedAt,
+      reviewSessionId,
+      requeuedIds: saved.questionIds.filter((id, index) => saved.questionIds.indexOf(id) !== index),
+      requeueNotice: null,
+      typedAnswer: currentAttempt && isTypedAnswerQuestion(reconciled.questions[saved.currentIdx])
+        ? currentAttempt.chosenOption ?? ''
+        : '',
+      // Correctness recomputed — never trust stored boolean alone
+      answers: reconciled.answers,
+      reviewAttempts: reconciled.reviewAttempts ?? reconciled.answers.map((answer) => ({
+        ...answer,
+        optionOrder: answer.optionOrder ?? reconciled.optionOrders[saved.questionIds.lastIndexOf(answer.questionId)] ?? [],
+        questionIndex: saved.questionIds.lastIndexOf(answer.questionId),
+      })),
+      startTime: resumedAt - resumedElapsed * 1000,
+      elapsed: resumedElapsed,
+    });
+    setFinished(false);
+    setResults(null);
+    setQuestionsLoading(false);
+  }, [resumeOffer, initQuiz, data]);
+
+  const declineResume = useCallback(() => {
+    resumePendingRef.current = false;
+    setResumeOffer(null);
+    clearQuizProgress();
+  }, []);
+
+  const handleRetry = useCallback(() => {
+    if (wrongPool) {
+      const sess = sessionRef.current;
+      if (!sess) {
+        setRetakeEmpty(true);
+        return;
+      }
+      const pool = pickQuestions(
+        mode, topicId, topicIds, scope, subjectId, count, difficulty, true,
+        data.questionResults, sess.trackId, data.topicProgress,
+        new Set(sess.allowedSubjectIds), sess.scopeInput,
+      );
+      if (pool.length === 0) {
+        setRetakeEmpty(true);
+        return;
+      }
+    }
+    setRetakeEmpty(false);
+    initQuiz();
+  }, [wrongPool, data.questionResults, data.topicProgress, mode, topicId, topicIds, scope, subjectId, count, difficulty, initQuiz]);
+
+  // Load questions first, then init quiz.
+  // Param-key change starts a *new* session (clears snapshot). Membership-only
+  // AppData updates must not re-run this effect or wipe in-progress answers.
+  const quizParamKey = [
+    mode,
+    topicId ?? '',
+    (topicIds ?? []).slice().sort().join(','),
+    scope ?? '',
+    subjectId ?? '',
+    String(count ?? ''),
+    difficulty ?? '',
+    String(wrongPool ?? false),
+    String(timeLimit ?? ''),
+  ].join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    sessionRef.current = null;
+    trackRef.current = null;
+    setQuestionsLoadError(false);
+    setRetakeEmpty(false);
+    const load = async () => {
+      setQuestionsLoading(true);
+      try {
+        if (mode === 'topic' && topicId) {
+          await loadQuestionsForTopic(topicId);
+        } else if (scope === 'subject' && subjectId) {
+          await loadSubjectQuestions(subjectId as SubjectId);
+        } else {
+          await loadAllQuestions();
+        }
+      } catch (err) {
+        console.error('Failed to load questions:', err);
+        if (cancelled) return;
+        setQuestionsLoading(false);
+        setQuestionsLoadError(true);
+        return;
+      }
+      if (cancelled) return;
+      setQuestionsLoading(false);
+      initQuiz();
+    };
+    load();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by quizParamKey
+  }, [quizParamKey]);
+
+  // If questions finished loading but init could not lock a workspace (e.g. membership
+  // hydrated a tick later), retry once scope is available — do not leave a blank spinner.
+  useEffect(() => {
+    if (questionsLoading || questionsLoadError || state || resumeOffer) return;
+    if (!learningScope) return;
+    initQuiz();
+  }, [questionsLoading, questionsLoadError, state, resumeOffer, learningScope, initQuiz]);
+
+  // ── Shared finish helper — side effects only outside setState updaters ──
+  const finishQuiz = useCallback((s: QuizState, finalAnswers: AnswerRecord[]) => {
+    if (recordedRef.current) return;
+    recordedRef.current = true;
+    const correctCount = finalAnswers.filter((a) => a.correct).length;
+    const { perTopic, perDifficulty } = buildBreakdown(s.questions, finalAnswers);
+    const effectiveTopicId = topicId ?? null;
+    recordQuiz(effectiveTopicId, finalAnswers, s.questions, mode, subjectId, difficulty, s.reviewSessionId);
+
+    // Keep every actual submission, but designate only the last submitted attempt
+    // for each item as the outcome that mirrors the existing AppData aggregate.
+    const lastQuestionIndex = new Map<string, number>();
+    s.questions.forEach((question, index) => lastQuestionIndex.set(question.id, index));
+    const submittedAttempts: ReviewAttemptRecord[] = s.reviewAttempts.length > 0
+      ? s.reviewAttempts
+      : finalAnswers
+          .filter((answer) => answer.selectedIndices.length > 0)
+          .map((answer) => {
+            const questionIndex = lastQuestionIndex.get(answer.questionId) ?? 0;
+            return {
+              ...answer,
+              optionOrder: answer.optionOrder ?? s.optionOrders[questionIndex] ?? [],
+              questionIndex,
+            };
+          });
+    const lastAttemptByQuestion = new Map<string, number>();
+    submittedAttempts.forEach((answer, index) => lastAttemptByQuestion.set(answer.questionId, index));
+    const questionById = new Map(s.questions.map((question) => [question.id, question]));
+    const reviewAnswers: Array<{
+      questionId: string;
+      correct: boolean;
+      skillId: string;
+      latencyMs?: number;
+      confidence?: 1 | 2 | 3;
+      ts?: number;
+      chosenOption?: string;
+      responseStatus: 'submitted' | 'unanswered';
+      aggregateEligible: boolean;
+    }> = submittedAttempts.map((answer, index) => {
+      const question = questionById.get(answer.questionId);
+      return {
+        questionId: answer.questionId,
+        correct: answer.correct,
+        skillId: question?.topicId ?? answer.questionId,
+        latencyMs: answer.latencyMs,
+        confidence: answer.confidence,
+        ts: answer.submittedAt,
+        chosenOption: answer.chosenOption,
+        responseStatus: 'submitted' as const,
+        aggregateEligible: lastAttemptByQuestion.get(answer.questionId) === index,
+      };
+    });
+    const submittedIds = new Set(submittedAttempts.map((answer) => answer.questionId));
+    const submittedQuestionIndexes = new Set(submittedAttempts.map((answer) => answer.questionIndex));
+    const unansweredAggregateItems = new Set<string>();
+    s.questions.forEach((question, questionIndex) => {
+      if (submittedQuestionIndexes.has(questionIndex)) return;
+      const aggregateEligible = !submittedIds.has(question.id) && !unansweredAggregateItems.has(question.id);
+      if (aggregateEligible) unansweredAggregateItems.add(question.id);
+      reviewAnswers.push({
+        questionId: question.id,
+        correct: false,
+        skillId: question.topicId ?? question.id,
+        responseStatus: 'unanswered' as const,
+        aggregateEligible,
+      });
+    });
+    if (reviewAnswers.length > 0) {
+      dualWriteQuizAttemptsFireAndForget({
+        answers: reviewAnswers,
+        mode,
+        sessionId: s.reviewSessionId,
+        ts: Date.now(),
+      });
+    }
+
+    setResults({
+      score: correctCount,
+      total: new Set(s.questions.map((question) => question.id)).size,
+      answers: finalAnswers,
+      questions: Array.from(new Set(s.questions.map((question) => question.id))).map((id) => {
+        const attemptIndex = lastAttemptByQuestion.get(id);
+        const questionIndex = attemptIndex === undefined ? lastQuestionIndex.get(id)! : submittedAttempts[attemptIndex].questionIndex;
+        return s.questions[questionIndex];
+      }),
+      perTopic,
+      perDifficulty,
+    });
+    setFinished(true);
+    // Retirement of the draft must follow acknowledged persistence. If the
+    // AppData write failed, the draft is the only recoverable copy of the session.
+    if (flushPendingSave()) {
+      clearQuizProgress();
+      setDraftSaveFailed(false);
+    } else {
+      setDraftSaveFailed(true);
+    }
+  }, [recordQuiz, topicId, mode, subjectId, difficulty]);
+  finishQuizRef.current = finishQuiz;
+
+  // Pause wall-clock when exit modal is open so confirm time does not burn the quiz timer
+  useEffect(() => {
+    if (showExitConfirm) {
+      if (exitPauseStartedRef.current === null) exitPauseStartedRef.current = Date.now();
+      return;
+    }
+    if (exitPauseStartedRef.current !== null) {
+      const pausedMs = Date.now() - exitPauseStartedRef.current;
+      exitPauseStartedRef.current = null;
+      setState((prev) =>
+        prev ? { ...prev, startTime: prev.startTime + pausedMs } : prev,
+      );
+    }
+  }, [showExitConfirm]);
+
+  // Timer: depends only on startTime / finished / timeLimit (finish via ref)
+  const quizStartTime = state?.startTime;
+  useEffect(() => {
+    if (quizStartTime === undefined || finished || showExitConfirm) return;
+    if (timeLimit === 'none' || timeLimit === undefined) return;
+    if (timeLimit === 'auto') return;
+    if (typeof timeLimit !== 'number') return;
+
+    const totalSeconds = timeLimit * 60;
+    const interval = setInterval(() => {
+      const currentState = stateRef.current;
+      if (!currentState || finishedRef.current) return;
+      const newElapsed = Math.floor((Date.now() - currentState.startTime) / 1000);
+      if (newElapsed >= totalSeconds) {
+        clearInterval(interval);
+        setState((prev) => (prev ? { ...prev, elapsed: totalSeconds } : prev));
+        const finalAnswers: AnswerRecord[] = [...currentState.answers];
+        const answeredIds = new Set(finalAnswers.map((answer) => answer.questionId));
+        for (const question of currentState.questions) {
+          if (answeredIds.has(question.id)) continue;
+          finalAnswers.push({ questionId: question.id, correct: false, selectedIndices: [] });
+          answeredIds.add(question.id);
+        }
+        finishQuizRef.current(currentState, finalAnswers);
+      } else {
+        setState((prev) => (prev ? { ...prev, elapsed: newElapsed } : prev));
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [quizStartTime, finished, timeLimit, showExitConfirm]);
+
+  // Shared focus trap for exit confirmation modal
+  useFocusTrap(exitModalRef, showExitConfirm, {
+    onEscape: () => setShowExitConfirm(false),
+  });
+  useFocusTrap(keysHelpModalRef, showKeysHelp, {
+    onEscape: () => setShowKeysHelp(false),
+  });
+
+  // ── All hooks MUST be above any early return (Rules of Hooks) ──
+  const handleCheck = useCallback(() => {
+    setState((prev) => {
+      if (!prev || prev.checked || prev.awaitingConfidence) return prev;
+      const q = prev.questions[prev.currentIdx];
+      const hasTyped = isTypedAnswerQuestion(q) && normalizeTypedAnswer(prev.typedAnswer).length > 0;
+      if (!hasTyped && prev.selectedIndices.length === 0) return prev;
+      // Metacognition gate: capture confidence before revealing correctness (L-05).
+      return { ...prev, awaitingConfidence: true };
+    });
+  }, []);
+
+  const handleTypedAnswerChange = useCallback((value: string) => {
+    setState((prev) => (prev && !prev.checked && !prev.awaitingConfidence ? { ...prev, typedAnswer: value } : prev));
+  }, []);
+
+  const handleConfidence = useCallback((confidence: 1 | 2 | 3) => {
+    // Read one committed snapshot and perform persistence outside React state updaters.
+    const prev = stateRef.current;
+    if (!prev || !prev.awaitingConfidence || prev.checked) return;
+    const q = prev.questions[prev.currentIdx];
+    const attemptKey = `${prev.reviewSessionId}:${prev.currentIdx}:${q.id}`;
+    if (submittedReviewAttemptsRef.current.has(attemptKey)) return;
+    submittedReviewAttemptsRef.current.add(attemptKey);
+
+    const now = Date.now();
+    const typed = isTypedAnswerQuestion(q) && normalizeTypedAnswer(prev.typedAnswer).length > 0;
+    const effectiveIndices = typed
+      ? (() => {
+          const mapped = typedAnswerIndex(q, prev.typedAnswer);
+          return mapped === null ? [] : [mapped];
+        })()
+      : prev.selectedIndices;
+    const correct = gradeAnswer(q, effectiveIndices);
+    const latencyMs = Math.max(0, now - (prev.itemShownAt || prev.startTime));
+    const record: ReviewAttemptRecord = {
+      questionId: q.id,
+      correct,
+      selectedIndices: [...effectiveIndices],
+      confidence,
+      latencyMs,
+      submittedAt: now,
+      optionOrder: [...(prev.optionOrders[prev.currentIdx] ?? (q.options ?? []).map((_, index) => index))],
+      questionIndex: prev.currentIdx,
+      chosenOption: typed
+        ? prev.typedAnswer.trim()
+        : prev.selectedIndices.map((index) => q.options?.[index] ?? String(index)).join(' | '),
+    };
+    const already = prev.answers.some((a) => a.questionId === q.id);
+    const answers = already
+      ? prev.answers.map((a) => (a.questionId === q.id ? record : a))
+      : [...prev.answers, record];
+
+    let questions = prev.questions;
+    let optionOrders = prev.optionOrders;
+    let requeuedIds = prev.requeuedIds ?? [];
+    let requeueNotice: string | null = null;
+    let scheduleHypercorrectionMiss = false;
+
+    if (shouldRequeueHighConfidenceMiss(correct, confidence, requeuedIds, q.id)) {
+      const { insertAt } = planRequeueInsert({
+        currentIdx: prev.currentIdx,
+        questionCount: prev.questions.length,
+        gap: 2,
+      });
+      const { question: reshown, order: repeatOrder } = shuffleQuestionOptions(cloneQuestionForRequeue(q));
+      const originalOrder = prev.optionOrders[prev.currentIdx];
+      const order = repeatOrder.map((index) => originalOrder[index]);
+      questions = insertQuestionAt(prev.questions, insertAt, reshown);
+      optionOrders = insertQuestionAt(prev.optionOrders, insertAt, order);
+      requeuedIds = [...requeuedIds, q.id];
+      const steps = insertAt - prev.currentIdx;
+      requeueNotice =
+        steps <= 1
+          ? 'High-confidence miss — you will see this item again next.'
+          : `High-confidence miss — scheduled again in about ${steps - 1} question${steps - 1 === 1 ? '' : 's'}.`;
+      scheduleHypercorrectionMiss = true;
+    }
+
+    setState({
+      ...prev,
+      questions,
+      optionOrders,
+      requeuedIds,
+      requeueNotice,
+      awaitingConfidence: false,
+      checked: true,
+      typedAnswer: prev.typedAnswer,
+      answers,
+      reviewAttempts: [...prev.reviewAttempts, record],
+    });
+
+    if (scheduleHypercorrectionMiss) scheduleNextDayHcMiss(q.id, q.topicId);
+  }, []);
+
+  const handleNext = useCallback(() => {
+    lastTapRef.current = null;
+    const snapshot = stateRef.current;
+    if (!snapshot) return;
+    if (snapshot.currentIdx + 1 >= snapshot.questions.length) {
+      // Side effects outside setState
+      finishQuiz(snapshot, snapshot.answers);
+      return;
+    }
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            currentIdx: prev.currentIdx + 1,
+            selectedIndices: [],
+            checked: false,
+            awaitingConfidence: false,
+            itemShownAt: Date.now(),
+            requeueNotice: null,
+            typedAnswer: '',
+          }
+        : prev,
+    );
+  }, [finishQuiz]);
+
+  /**
+   * Option interaction:
+   * - multi: always toggle selection (Check button still required)
+   * - single / true_false:
+   *   1st tap → select
+   *   2nd tap on same option (after debounce) → check
+   *   3rd tap (after checked) → next
+   */
+  const toggleOption = useCallback((idx: number) => {
+    const s = stateRef.current;
+    if (!s || s.questions.length === 0) return;
+    const q = s.questions[s.currentIdx];
+    const now = Date.now();
+
+    // Lock options while collecting confidence
+    if (s.awaitingConfidence) return;
+
+    if (s.checked) {
+      const last = lastTapRef.current;
+      if (last && now - last.at < TAP_DEBOUNCE_MS) return;
+      lastTapRef.current = { idx, at: now };
+      handleNext();
+      return;
+    }
+
+    if (q.type === 'multi') {
+      setState((prev) => {
+        if (!prev || prev.checked) return prev;
+        const exists = prev.selectedIndices.includes(idx);
+        return {
+          ...prev,
+          selectedIndices: exists
+            ? prev.selectedIndices.filter((i) => i !== idx)
+            : [...prev.selectedIndices, idx],
+        };
+      });
+      return;
+    }
+
+    if (q.type === 'fill_blank') {
+      setState((prev) => (prev && !prev.checked ? { ...prev, selectedIndices: [idx] } : prev));
+      return;
+    }
+
+    if (q.type === 'matching') {
+      // idx is packed as optionIndex * MATCH_PACK + matchOptionIndex
+      const { optionIdx, matchIdx } = unpackMatchSelect(idx);
+      setState((prev) => {
+        if (!prev || prev.checked) return prev;
+        // Keep a dense array so length/every/some never skip holes
+        const next =
+          prev.selectedIndices.length === q.options.length
+            ? [...prev.selectedIndices]
+            : Array.from({ length: q.options.length }, () => -1);
+        next[optionIdx] = matchIdx;
+        return { ...prev, selectedIndices: next };
+      });
+      return;
+    }
+
+    const alreadySelected = s.selectedIndices.length === 1 && s.selectedIndices[0] === idx;
+    if (alreadySelected) {
+      const last = lastTapRef.current;
+      if (last && last.idx === idx && now - last.at < TAP_DEBOUNCE_MS) return;
+      lastTapRef.current = { idx, at: now };
+      handleCheck();
+      return;
+    }
+
+    lastTapRef.current = { idx, at: now };
+    setState((prev) => (prev && !prev.checked ? { ...prev, selectedIndices: [idx] } : prev));
+  }, [handleCheck, handleNext]);
+
+  const handleExit = useCallback(() => {
+    checkpointQuiz();
+    const s = stateRef.current;
+    if (s && (s.answers.length > 0 || s.currentIdx > 0) && !finishedRef.current) {
+      setShowExitConfirm(true);
+    } else {
+      exitToOrigin();
+    }
+  }, [exitToOrigin, checkpointQuiz]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (finished) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (showExitConfirm) return;
+      if (showKeysHelp) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setShowKeysHelp(false);
+        }
+        return;
+      }
+      const s = stateRef.current;
+      if (!s || s.questions.length === 0) return;
+      const q = s.questions[s.currentIdx];
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (s.awaitingConfidence) {
+          // Keyboard path: default to "Think so" so flow stays one-handed.
+          handleConfidence(2);
+        } else if (!s.checked) {
+          if (s.selectedIndices.length > 0) handleCheck();
+        } else {
+          handleNext();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleExit();
+      } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShowKeysHelp(true);
+      } else if (!s.checked && q.type === 'multi') {
+        if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(e.key)) {
+          const idx = parseInt(e.key, 10) - 1;
+          if (idx < q.options.length) toggleOption(idx);
+        }
+      } else if (!s.checked && (q.type === 'single' || q.type === 'true_false' || q.type === 'fill_blank')) {
+        if (['1', '2', '3', '4'].includes(e.key)) {
+          const idx = parseInt(e.key, 10) - 1;
+          if (idx < q.options.length) toggleOption(idx);
+        } else if (['a', 'b', 'c', 'd', 'A', 'B', 'C', 'D'].includes(e.key)) {
+          const idx = e.key.toLowerCase().charCodeAt(0) - 97;
+          if (idx < q.options.length) toggleOption(idx);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [finished, showExitConfirm, showKeysHelp, handleCheck, handleConfidence, handleNext, handleExit, toggleOption]);
+
+  // ── Early returns only AFTER all hooks ──
+  const validationError = validateQuizParams({ mode, count, topicId, topicIds, scope, subjectId });
+  if (validationError) {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="Invalid quiz parameters"
+            message={validationError}
+            icon={<AlertTriangle className="w-12 h-12" />}
+          />
+          <div className="flex justify-center mt-4">
+            <Button variant="secondary" onClick={() => navigate({ screen: 'practice', parent: null })}>
+              Back to Practice
+            </Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (!learningScope) {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="No active workspace"
+            message="Enroll in a track and set it active before starting a quiz."
+            icon={<AlertTriangle className="w-12 h-12" />}
+          />
+          <div className="flex justify-center mt-4">
+            <Button variant="secondary" onClick={() => navigate({ screen: 'home', parent: null })}>
+              Go Home
+            </Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  // Workspace scope: subject must belong to active track + exam profile
+  if (subjectId && subjectId !== '' && !learningScope.subjectIds.has(subjectId as SubjectId)) {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="Subject outside active workspace"
+            message="This quiz targets a subject that is not in your current track or exam profile. Switch workspace or choose another subject."
+            icon={<AlertTriangle className="w-12 h-12" />}
+          />
+          <div className="flex justify-center mt-4">
+            <Button variant="secondary" onClick={() => navigate({ screen: 'practice', parent: null })}>
+              Back to Practice
+            </Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  // Topic mode without subjectId still must resolve inside workspace (selector fail-closed; UI message)
+  if (mode === 'topic' && topicId) {
+    const scopedTopic = sd.getTopicById(topicId);
+    if (!scopedTopic) {
+      return (
+        <PageContainer width="focused">
+          <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+          <Card className="p-8">
+            <EmptyState
+              title="Topic outside active workspace"
+              message="This topic is not available in your current track or exam profile."
+              icon={<AlertTriangle className="w-12 h-12" />}
+            />
+            <div className="flex justify-center mt-4">
+              <Button variant="secondary" onClick={() => navigate({ screen: 'practice', parent: null })}>
+                Back to Practice
+              </Button>
+            </div>
+          </Card>
+        </PageContainer>
+      );
+    }
+  }
+
+  if (resumeOffer) {
+    const subjectLabel = resumeOffer.subjectId
+      ? subjectMap[resumeOffer.subjectId]?.title ?? resumeOffer.subjectId
+      : resumeOffer.topicId
+        ? (getTopic(resumeOffer.topicId)?.title ?? resumeOffer.topicId)
+        : 'All Subjects';
+    const modeLabel = resumeOffer.mode === 'topic' ? 'Topic Practice'
+      : resumeOffer.mode === 'quick' ? 'Quick Practice'
+      : resumeOffer.mode === 'mock' ? 'Mock Exam'
+      : resumeOffer.mode === 'review' ? 'Review'
+      : resumeOffer.mode === 'diagnostic' ? 'Placement Check'
+      : 'Challenge';
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title={`Resume ${subjectLabel} · ${modeLabel}?`}
+            message={`You have ${resumeOffer.answers.length} answered question${resumeOffer.answers.length !== 1 ? 's' : ''} saved from a previous session.`}
+            icon={<RotateCcw className="w-12 h-12" />}
+          />
+          <div className="flex gap-3 justify-center mt-4">
+            <Button variant="secondary" onClick={declineResume}>Start New</Button>
+            <Button onClick={resumeQuiz}>Resume</Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  const initPhase = resolveQuizInitUiPhase({
+    questionsLoading,
+    questionsLoadError,
+    hasState: state !== null,
+    hasLearningScope: learningScope !== null,
+  });
+
+  if (initPhase === 'load-error') {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState title="Failed to load" message="Something went wrong while loading questions. Please try again." icon={<AlertTriangle className="w-12 h-12" />} />
+          <div className="flex justify-center mt-4">
+            <Button onClick={() => { setQuestionsLoadError(false); setQuestionsLoading(true); window.location.reload(); }}>Retry</Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (initPhase === 'loading') {
+    return <PageContainer width="focused"><LoadingSpinner label="Loading questions…" /></PageContainer>;
+  }
+
+  if (initPhase === 'no-workspace') {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="No active workspace"
+            message="Enroll in a track and set it active before starting a quiz."
+            icon={<AlertTriangle className="w-12 h-12" />}
+          />
+          <div className="flex justify-center mt-4">
+            <Button variant="secondary" onClick={() => navigate({ screen: 'home', parent: null })}>
+              Go Home
+            </Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (initPhase === 'init-failed' || !state) {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="Could not start quiz"
+            message="The quiz session failed to initialize. Try again, or go back to Practice and pick another mode."
+            icon={<AlertTriangle className="w-12 h-12" />}
+          />
+          <div className="flex gap-3 justify-center mt-4">
+            <Button variant="secondary" onClick={() => navigate({ screen: 'practice', parent: null })}>
+              Back to Practice
+            </Button>
+            <Button onClick={() => { sessionRef.current = null; initQuiz(); }}>Retry</Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (state.questions.length === 0) {
+    const emptyReturnTarget = mode === 'topic' && topicId
+      ? () => navigate({ screen: 'topic', topicId, parent: null })
+      : exitToOrigin;
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState title="No questions available" message={mode === 'topic' && topicId ? "This topic doesn't have any questions yet." : "No questions are available yet."} icon={<Brain className="w-12 h-12" />} />
+          <div className="flex justify-center mt-4"><Button variant="secondary" onClick={emptyReturnTarget}>Back</Button></div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (finished && retakeEmpty) {
+    return (
+      <PageContainer width="focused">
+        <div className="flex items-center gap-2 mb-4"><BackButton fallbackToHome /><Breadcrumbs /></div>
+        <Card className="p-8">
+          <EmptyState
+            title="No wrong answers left"
+            message="You've answered all previously wrong questions correctly. Great job!"
+            icon={<CheckCircle2 className="w-12 h-12" />}
+          />
+          <div className="flex justify-center mt-4">
+            <Button onClick={() => navigate({ screen: 'practice', parent: null })}>Back to Practice</Button>
+          </div>
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  if (finished && results) {
+    return (
+      <QuizResults
+        results={results}
+        mode={mode}
+        saveFailed={draftSaveFailed}
+        onRetry={handleRetry}
+        onNavigateToTopic={(tid: string) => navigate({ screen: 'topic', topicId: tid })}
+        onPracticeTopic={(tid: string) => navigate({ screen: 'quiz', mode: 'topic', topicId: tid, count: 5 })}
+        onNavigateToProgress={() => navigate({ screen: 'progress' })}
+        onBack={exitToOrigin}
+      />
+    );
+  }
+
+  const currentQ = state.questions[state.currentIdx];
+  const currentAnswer = state.answers.find((answer) => answer.questionId === currentQ.id);
+  const topicInfo = getTopic(currentQ.topicId);
+  const subjectInfo = subjectId ? subjectMap[subjectId] : undefined;
+  const focusContextLabel = topicInfo?.title ?? subjectInfo?.title ?? (mode === 'mock' ? 'Mock exam' : 'Practice');
+
+  const mockShortPool = mode === 'mock' && state.questions.length > 0 && state.questions.length < 60;
+
+  // Display remaining time when a numeric limit is set; otherwise elapsed
+  const showTimer = timeLimit !== 'none' && timeLimit !== undefined && timeLimit !== 'auto';
+  const totalSeconds = typeof timeLimit === 'number' ? timeLimit * 60 : 0;
+  const displaySeconds = typeof timeLimit === 'number'
+    ? Math.max(0, totalSeconds - state.elapsed)
+    : state.elapsed;
+  const timerUrgent = typeof timeLimit === 'number' && displaySeconds <= 60;
+
+  return (
+    <PageContainer className="max-w-3xl">
+      {/* Compact focus header */}
+      <div className="mb-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-1 min-w-0">
+            <IconButton label="Exit quiz" onClick={handleExit} className="shrink-0">
+              <ArrowLeft className="w-5 h-5" />
+            </IconButton>
+            <span className="text-sm font-medium text-ink truncate max-w-[12rem] sm:max-w-[20rem]" title={focusContextLabel}>{focusContextLabel}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <IconButton label="Keyboard shortcuts" onClick={() => setShowKeysHelp(true)} className="hidden sm:inline-flex">
+              <Keyboard className="w-4 h-4" />
+            </IconButton>
+            <span className="text-muted text-sm font-medium">
+              Q {state.currentIdx + 1} of {state.questions.length}
+            </span>
+          </div>
+          {showTimer && (
+            <span
+              className={`flex items-center gap-1 text-sm font-mono ${timerUrgent ? 'text-danger-600 font-semibold' : 'text-muted'}`}
+              role="timer"
+              aria-live={timerUrgent ? 'assertive' : 'off'}
+              aria-atomic="true"
+            >
+              <Clock className="w-4 h-4" aria-hidden />
+              <span className="sr-only">Time remaining </span>
+              {Math.floor(displaySeconds / 60)}:{String(displaySeconds % 60).padStart(2, '0')}
+            </span>
+          )}
+        </div>
+        {/* ENHANCEMENT 2B: progress by answers completed */}
+        {mockShortPool && (
+          <p className="text-warning-700 bg-warning-50 border border-warning-100 rounded-btn px-3 py-2 text-xs mb-2">
+            Only {state.questions.length} questions available for this mock (full mock targets 60). Continuing with the full available set.
+          </p>
+        )}
+        {draftSaveFailed && (
+          <p className="text-danger-700 bg-danger-50 border border-danger-100 rounded-btn px-3 py-2 text-xs mb-2" role="alert">
+            <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" aria-hidden />
+            This device could not save your resume checkpoint (storage may be full). Your answers are safe in this session — if you leave now, you may lose this attempt.
+          </p>
+        )}
+        <ProgressBar value={state.answers.length} max={state.questions.length} color="sky" />
+      </div>
+
+      <QuizQuestionPanel
+        question={currentQ}
+        showTopicMetadata={Boolean(topicInfo)}
+        questionIndex={state.currentIdx}
+        totalQuestions={state.questions.length}
+        selectedIndices={state.selectedIndices}
+        checked={state.checked}
+        awaitingConfidence={state.awaitingConfidence}
+        correct={gradeAnswer(currentQ, state.selectedIndices)}
+        highConfidenceMiss={Boolean(currentAnswer && !currentAnswer.correct && currentAnswer.confidence === 3)}
+        requeueNotice={state.requeueNotice}
+        typedAnswer={state.typedAnswer}
+        onTypedAnswerChange={handleTypedAnswerChange}
+        onSelect={toggleOption}
+        onCheck={handleCheck}
+        onNext={handleNext}
+        onConfidence={handleConfidence}
+      />
+
+      {/* Exit confirmation */}
+      
+      {showKeysHelp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40" onClick={() => setShowKeysHelp(false)}>
+          <div
+            ref={keysHelpModalRef}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keys-help-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h2 id="keys-help-title" className="font-semibold text-ink text-base flex items-center gap-2">
+                <Keyboard className="w-4 h-4 text-brand-600" />
+                Keyboard shortcuts
+              </h2>
+              <IconButton label="Close" onClick={() => setShowKeysHelp(false)}>
+                <X className="w-4 h-4" />
+              </IconButton>
+            </div>
+            <ul className="space-y-2 text-sm text-muted">
+              <li className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">Select option</span><kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">A–D</kbd> <kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">1–4</kbd></li>
+              <li className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">Multi-select toggle</span><kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">1–9</kbd></li>
+              <li className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">Check / Next</span><kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">Enter</kbd></li>
+              <li className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">Exit quiz</span><kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">Esc</kbd></li>
+              <li className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">This help</span><kbd className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">?</kbd></li>
+            </ul>
+            <p className="text-xs text-muted mt-3">Matching questions still use tap/click. Shortcuts are disabled while this dialog or the exit prompt is open.</p>
+            <Button className="w-full min-h-11 mt-4 focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2" onClick={() => setShowKeysHelp(false)}>Got it</Button>
+          </div>
+        </div>
+      )}
+
+      {showExitConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={() => setShowExitConfirm(false)}
+        >
+          <div
+            ref={exitModalRef}
+            className="max-w-sm w-full p-6 rounded-card border border-slate-200 bg-white shadow-lg"
+            id="exit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exit-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-btn bg-warning-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-warning-500" />
+              </div>
+              <h3 id="exit-modal-title" className="font-bold text-ink text-lg">Exit quiz?</h3>
+            </div>
+            <p className="text-muted text-sm mb-5">
+              Your progress is saved on this device. You can resume this quiz from Home.
+            </p>
+            <div className="flex gap-3">
+              <Button variant="secondary" onClick={() => setShowExitConfirm(false)} className="min-h-11 flex-1 focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2">
+                Stay
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setShowExitConfirm(false);
+                  exitToOrigin();
+                }}
+                className="min-h-11 flex-1 focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
+              >
+                Exit
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </PageContainer>
+  );
+}
