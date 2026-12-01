@@ -134,4 +134,25 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(restoredEvents.filter((event) => event.activityId === 'cgei-ds-a-52-numpy')).toHaveLength(countBeforeReload);
     expect(restoredEvents.filter((event) => event.kind === 'activity_submitted')).toHaveLength(1);
   });
+  test('restores an unfinished practical response draft after reload without submitting it', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+    await page.getByLabel('Predicted temperature shape').fill('(2, 2, 3)');
+    await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
+    await page.getByLabel('Explain why the arrays cannot broadcast').fill('Trailing dimensions 3 and 4 are incompatible.');
+    await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByLabel('Rainfall interpretation and limitation').fill('The short record may not represent long-term climate.');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'NumPy field lab', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByLabel('Predicted temperature shape')).toHaveValue('(2, 2, 3)');
+    await expect(page.getByLabel('Explain why the arrays cannot broadcast')).toHaveValue('Trailing dimensions 3 and 4 are incompatible.');
+    await expect(page.getByLabel('Rainfall valid counts by station')).toHaveValue('2, 3');
+    await expect(page.getByLabel('Rainfall means by station in millimetres')).toHaveValue('8, 8.33');
+    await expect(page.getByLabel('Rainfall interpretation and limitation')).toHaveValue('The short record may not represent long-term climate.');
+    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeEnabled();
+    const events = await readAttemptEvents(page);
+    expect(events.filter((event) => event.kind === 'activity_submitted')).toHaveLength(0);
+  });
+
 });
