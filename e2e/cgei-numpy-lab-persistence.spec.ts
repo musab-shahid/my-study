@@ -115,7 +115,7 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
     await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
   });
 
-  test('a stale tab cannot overwrite a newer saved draft', async ({ context, page }) => {
+  test('a stale tab preserves its unsaved code and can safely load the newer draft', async ({ context, page }) => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
@@ -125,9 +125,19 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
     await page.getByLabel('Python code editor').fill('print("newer tab")');
     await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible({ timeout: 10_000 });
 
-    await secondPage.getByLabel('Python code editor').fill('print("stale tab")');
+    const staleCode = 'print("stale tab work that must not be lost")';
+    await secondPage.getByLabel('Python code editor').fill(staleCode);
     await expect(secondPage.getByText('Draft changed in another tab', { exact: true })).toBeVisible({ timeout: 10_000 });
 
+    // Conflict recovery must expose the stale tab's unsaved source before
+    // allowing the learner to switch to the latest persisted revision.
+    await expect(secondPage.getByLabel('Unsaved code from this tab')).toHaveValue(staleCode);
+    await secondPage.getByRole('button', { name: 'Load latest saved draft', exact: true }).click();
+    await expect(secondPage.getByLabel('Python code editor')).toHaveValue('print("newer tab")');
+    await expect(secondPage.getByLabel('Unsaved code from this tab')).toHaveValue(staleCode);
+
+    // The stale tab's recovery action must not overwrite the current or
+    // previous-version records belonging to the newer saved draft.
     await page.reload();
     await openNumpyLab(page);
     await expect(page.getByLabel('Python code editor')).toHaveValue('print("newer tab")');
