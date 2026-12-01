@@ -192,6 +192,20 @@ describe('CGEI activity evidence contract', () => {
     );
   });
 
+  it('rejects an attempt assembled from more than one learner session', () => {
+    const started = makeEvent(0, 'activity_started');
+    const prediction = makeEvent(1, 'prediction_submitted', {
+      sessionId: 'different-session',
+      response: '(2, 2, 3)',
+    });
+
+    assert.throws(
+      () => replayActivityAttempt([started, prediction], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
   it('replays an attempt in sequence order and preserves responses, hints and execution history without scoring', async () => {
     const events = [
       makeEvent(0, 'activity_started'),
