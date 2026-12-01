@@ -223,6 +223,7 @@ describe('CGEI activity evidence contract', () => {
     ];
     const replay = replayActivityAttempt([...events].reverse(), context.attemptId);
     assert.equal(replay.activityId, context.activityId);
+    assert.equal(replay.sessionId, context.sessionId);
     assert.deepEqual(replay.objectiveIds, context.objectiveIds);
     assert.deepEqual(replay.hintIds, ['hint-1']);
     assert.equal(replay.codeRuns.length, 1);

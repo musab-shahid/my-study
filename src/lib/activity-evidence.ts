@@ -613,6 +613,7 @@ export function setDefaultActivityEvidenceLogForTests(log: ActivityEvidenceLog |
 
 export interface ActivityAttemptReplay {
   attemptId: string;
+  sessionId: string;
   activityId: string;
   assessmentId?: string;
   objectiveIds: string[];
@@ -656,7 +657,8 @@ export function replayActivityAttempt(
       );
     }
     seenSequences.add(event.sequence);
-    if (event.activityId !== first.activityId
+    if (event.sessionId !== first.sessionId
+        || event.activityId !== first.activityId
         || event.assessmentId !== first.assessmentId
         || event.activityVersion !== first.activityVersion
         || JSON.stringify(event.objectiveIds) !== JSON.stringify(first.objectiveIds)) {
@@ -683,6 +685,7 @@ export function replayActivityAttempt(
 
   return {
     attemptId,
+    sessionId: first.sessionId,
     activityId: first.activityId,
     assessmentId: first.assessmentId,
     objectiveIds: [...first.objectiveIds],
