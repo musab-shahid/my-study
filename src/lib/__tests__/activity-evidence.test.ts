@@ -241,7 +241,7 @@ describe('CGEI activity evidence contract', () => {
     assert.deepEqual(replay.events.map((event) => event.activityVersion), [1, 2, 2]);
   });
 
-  it('rejects an activity-version downgrade within an attempt', () => {
+  it('rejects an evidence-schema downgrade within an attempt', () => {
     const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 2, activityVersion: 2 };
     const response = {
       ...makeEvent(1, 'response_submitted', {
@@ -249,6 +249,23 @@ describe('CGEI activity evidence contract', () => {
         value: 'The trailing dimensions are incompatible.',
       }),
       schemaVersion: 1,
+      activityVersion: 2,
+    };
+    assert.throws(
+      () => replayActivityAttempt([started, response], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
+  it('rejects an activity-version downgrade within an attempt', () => {
+    const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 2, activityVersion: 2 };
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time.',
+      }),
+      schemaVersion: 2,
       activityVersion: 1,
     };
     assert.throws(
