@@ -208,6 +208,45 @@ describe('CGEI activity evidence contract', () => {
     );
   });
 
+  it('replays monotonic activity-version upgrades while preserving prior event provenance', () => {
+    const started = makeEvent(0, 'activity_started');
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time.',
+      }),
+      activityVersion: 2,
+    };
+    const submitted = {
+      ...makeEvent(2, 'activity_submitted', {
+        sourceSnapshot: 'print("version two")',
+        sourceSha256: 'c'.repeat(64),
+        responseEventIds: [response.id],
+        assistance: { hintsRevealed: 0, codeRuns: 1 },
+      }),
+      activityVersion: 2,
+    };
+    const replay = replayActivityAttempt([started, response, submitted], context.attemptId);
+    assert.equal(replay.activityVersion, 2);
+    assert.deepEqual(replay.events.map((event) => event.activityVersion), [1, 2, 2]);
+  });
+
+  it('rejects an activity-version downgrade within an attempt', () => {
+    const started = { ...makeEvent(0, 'activity_started'), activityVersion: 2 };
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time.',
+      }),
+      activityVersion: 1,
+    };
+    assert.throws(
+      () => replayActivityAttempt([started, response], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
   it('rejects submissions that reference responses recorded after submission', () => {
     const submitted = makeEvent(1, 'activity_submitted', {
       sourceSnapshot: 'print("submitted")',
