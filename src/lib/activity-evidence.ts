@@ -156,11 +156,10 @@ export function validateActivityEvidenceEvent(
 
   const errors: ActivityEvidenceValidationError[] = [];
   if (value.schemaVersion !== ACTIVITY_EVIDENCE_SCHEMA_VERSION) errors.push('invalid_schemaVersion');
-  if (!isNonEmptyString(value.attemptId)
-      || !isNonEmptyString(value.id)
-      || value.id !== (typeof value.attemptId === 'string' && Number.isSafeInteger(value.sequence)
-        ? createActivityEvidenceEventId(value.attemptId, value.sequence as number)
-        : '')) errors.push('invalid_id');
+  const expectedId = isNonEmptyString(value.attemptId) && isNonNegativeInteger(value.sequence)
+    ? createActivityEvidenceEventId(value.attemptId, value.sequence)
+    : null;
+  if (!isNonEmptyString(value.id) || expectedId === null || value.id !== expectedId) errors.push('invalid_id');
   if (!isNonNegativeInteger(value.sequence)) errors.push('invalid_sequence');
   if (!isNonEmptyString(value.attemptId)) errors.push('missing_attemptId');
   if (!isNonEmptyString(value.sessionId)) errors.push('missing_sessionId');

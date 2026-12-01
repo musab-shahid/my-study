@@ -52,6 +52,11 @@ describe('CGEI activity evidence contract', () => {
       ...event,
       objectiveIds: [],
     }), { valid: false, errors: ['missing_objectiveIds'] });
+    assert.equal(validateActivityEvidenceEvent({
+      ...event,
+      id: 'attempt-numpy-1:-1',
+      sequence: -1,
+    }).valid, false);
   });
 
   it('validates distinct practice evidence without collapsing it into quiz correctness', () => {
