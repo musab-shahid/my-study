@@ -192,6 +192,42 @@ describe('CGEI activity evidence contract', () => {
     );
   });
 
+  it('rejects submissions that reference responses recorded after submission', () => {
+    const submitted = makeEvent(1, 'activity_submitted', {
+      sourceSnapshot: 'print("submitted")',
+      sourceSha256: 'f'.repeat(64),
+      responseEventIds: [createActivityEvidenceEventId(context.attemptId, 2)],
+      assistance: { hintsRevealed: 0, codeRuns: 0 },
+    });
+    const laterResponse = makeEvent(2, 'response_submitted', {
+      responseType: 'rainfall-valid-counts',
+      value: [2, 3],
+    });
+
+    assert.throws(
+      () => replayActivityAttempt([makeEvent(0, 'activity_started'), submitted, laterResponse], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
+  it('rejects duplicate response references in an immutable submission', () => {
+    const submitted = makeEvent(2, 'activity_submitted', {
+      sourceSnapshot: 'print("submitted")',
+      sourceSha256: 'a'.repeat(64),
+      responseEventIds: [
+        createActivityEvidenceEventId(context.attemptId, 1),
+        createActivityEvidenceEventId(context.attemptId, 1),
+      ],
+      assistance: { hintsRevealed: 0, codeRuns: 0 },
+    });
+
+    assert.deepEqual(validateActivityEvidenceEvent(submitted), {
+      valid: false,
+      errors: ['invalid_responseEventIds'],
+    });
+  });
+
   it('rejects an attempt assembled from more than one learner session', () => {
     const started = makeEvent(0, 'activity_started');
     const prediction = makeEvent(1, 'prediction_submitted', {
