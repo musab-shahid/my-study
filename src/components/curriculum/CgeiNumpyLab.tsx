@@ -78,6 +78,7 @@ export function CgeiNumpyLab() {
   const [draftReady, setDraftReady] = useState(false);
   const [saveState, setSaveState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error' | 'unavailable' | 'conflict'>('loading');
   const [hasRecovery, setHasRecovery] = useState(false);
+  const [conflictSource, setConflictSource] = useState<string | null>(null);
   const revisionRef = useRef(0);
   const sourceRef = useRef(STARTER_CODE);
   const dirtyRef = useRef(false);
@@ -127,7 +128,10 @@ export function CgeiNumpyLab() {
         })
         .catch((error: unknown) => {
           if (error instanceof CgeiLabArtifactError && error.code === 'conflict') {
+            // Preserve the latest text in this tab before presenting any
+            // option to replace the editor with another tab's saved revision.
             conflictRef.current = true;
+            setConflictSource(sourceRef.current);
             setSaveState('conflict');
           } else {
             setSaveState('error');
@@ -193,6 +197,30 @@ export function CgeiNumpyLab() {
     setStdout('');
   };
 
+  const loadLatestSavedDraft = async () => {
+    if (!draftReady || !conflictRef.current) return;
+    try {
+      const snapshot = await loadCgeiLabArtifact(NUMPY_ACTIVITY_ID);
+      if (!snapshot.artifact) {
+        setSaveState('error');
+        return;
+      }
+      // Keep conflictSource untouched: the learner can still select and copy
+      // their stale-tab work after the editor switches to the latest revision.
+      revisionRef.current = snapshot.artifact.revision;
+      sourceRef.current = snapshot.artifact.source;
+      dirtyRef.current = false;
+      setSource(snapshot.artifact.source);
+      setHasRecovery(snapshot.hasRecovery);
+      conflictRef.current = false;
+      setSaveState('saved');
+    } catch {
+      // Do not unlock editing or discard the stale source when storage cannot
+      // be read. The learner can retry after resolving the storage problem.
+      setSaveState('conflict');
+    }
+  };
+
   const recoverPreviousDraft = async () => {
     if (!draftReady || conflictRef.current) return;
     setSaveState('saving');
@@ -244,7 +272,7 @@ export function CgeiNumpyLab() {
         autoCapitalize="off"
         autoCorrect="off"
         value={source}
-        disabled={!draftReady}
+        disabled={!draftReady || saveState === 'conflict'}
         onChange={(event) => {
           sourceRef.current = event.target.value;
           dirtyRef.current = true;
@@ -262,7 +290,7 @@ export function CgeiNumpyLab() {
             <Square className="mr-2 h-4 w-4" /> Stop
           </Button>
         ) : null}
-        <Button type="button" variant="secondary" onClick={reset}>
+        <Button type="button" variant="secondary" onClick={reset} disabled={saveState === 'conflict'}>
           <RotateCcw className="mr-2 h-4 w-4" /> Reset code
         </Button>
       </div>
@@ -283,6 +311,26 @@ export function CgeiNumpyLab() {
           </Button>
         )}
       </div>
+      {conflictSource !== null && (
+        <section className="mt-3 rounded-lg border border-warning-100 bg-warning-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
+          <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-ink">Your unsaved code from this tab is preserved</h3>
+          <p className="mt-1 text-xs leading-relaxed text-warning-700">{saveState === 'conflict' ? 'Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.' : 'The editor now contains the latest saved draft. Your earlier unsaved code remains below so you can copy it before leaving this page.'}</p>
+          <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-ink">Unsaved code from this tab</label>
+          <textarea
+            id="cgei-numpy-conflict-source"
+            aria-label="Unsaved code from this tab"
+            readOnly
+            value={conflictSource}
+            rows={8}
+            className="mt-1 w-full resize-y rounded border border-warning-500 bg-white p-3 font-mono text-xs text-ink"
+          />
+          {saveState === 'conflict' && (
+            <Button type="button" variant="secondary" onClick={loadLatestSavedDraft} className="mt-2">
+              Load latest saved draft
+            </Button>
+          )}
+        </section>
+      )}
       <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft is saved locally on this device. It is not part of your account cloud backup and does not sync to other devices. Execution output is not saved.</p>
 
       <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
