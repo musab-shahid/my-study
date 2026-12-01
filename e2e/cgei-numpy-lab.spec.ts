@@ -59,6 +59,9 @@ test.describe('CGEI NumPy learner lab', () => {
 
     const editor = page.getByLabel('Python code editor');
     await expect(editor).toBeVisible({ timeout: 20_000 });
+    await page.getByLabel('Predicted temperature shape').fill('(2, 2, 3)');
+    await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Run code', exact: true })).toBeEnabled();
     await editor.fill([
       'import numpy as np',
       'values = np.array([30.0, np.nan, 32.0])',
