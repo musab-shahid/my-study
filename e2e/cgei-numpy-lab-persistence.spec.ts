@@ -131,10 +131,10 @@ test.describe('CGEI NumPy lab artifact persistence', () => {
 
     // Conflict recovery must expose the stale tab's unsaved source before
     // allowing the learner to switch to the latest persisted revision.
-    await expect(secondPage.getByLabel('Unsaved code from this tab')).toHaveValue(staleCode);
+    await expect(secondPage.getByRole('textbox', { name: 'Unsaved code from this tab' })).toHaveValue(staleCode);
     await secondPage.getByRole('button', { name: 'Load latest saved draft', exact: true }).click();
     await expect(secondPage.getByLabel('Python code editor')).toHaveValue('print("newer tab")');
-    await expect(secondPage.getByLabel('Unsaved code from this tab')).toHaveValue(staleCode);
+    await expect(secondPage.getByRole('textbox', { name: 'Unsaved code from this tab' })).toHaveValue(staleCode);
 
     // The stale tab's recovery action must not overwrite the current or
     // previous-version records belonging to the newer saved draft.
