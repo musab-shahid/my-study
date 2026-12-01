@@ -137,6 +137,7 @@ export function CgeiNumpyLab() {
   const submissionInFlightRef = useRef(false);
   const codeRunCountRef = useRef(0);
   const lastExecutedSourceHashRef = useRef<string | null>(null);
+  const predictionRef = useRef('');
   const hintCountRef = useRef(0);
   const revisionRef = useRef(0);
   const sourceRef = useRef(STARTER_CODE);
@@ -344,6 +345,7 @@ export function CgeiNumpyLab() {
             if (draft.attemptId === meta.attemptId) {
               if (typeof draft.prediction === 'string') {
                 restoredPrediction = draft.prediction;
+                predictionRef.current = draft.prediction;
                 setPrediction(draft.prediction);
                 if (draft.prediction.replace(/[()\\s]/g, '') === '2,2,3') {
                   setPredictionFeedback('Correct: (time, latitude, longitude) = (2, 2, 3).');
@@ -580,8 +582,9 @@ export function CgeiNumpyLab() {
 
   const checkPrediction = () => {
     setPredictionEvidenceSaved(false);
-    void recordEvent({ kind: 'prediction_submitted', response: prediction.trim() || '(blank)' })
-      .then(() => setPredictionEvidenceSaved(true))
+    const submittedPrediction = prediction.trim() || '(blank)';
+    void recordEvent({ kind: 'prediction_submitted', response: submittedPrediction })
+      .then(() => setPredictionEvidenceSaved(predictionRef.current.trim() === submittedPrediction))
       .catch((error: unknown) => setEvidenceError(error instanceof Error ? error.message : 'Prediction evidence could not be saved.'));
     persistResponseDraft({ prediction });
     const normalizedShape = prediction.replace(/[()\s]/g, '');
@@ -633,7 +636,7 @@ export function CgeiNumpyLab() {
           id="cgei-numpy-predicted-shape"
           aria-label="Predicted temperature shape"
           value={prediction}
-          onChange={(event) => { setPrediction(event.target.value); setPredictionFeedback(''); setPredictionEvidenceSaved(false); persistResponseDraft({ prediction: event.target.value }); }}
+          onChange={(event) => { predictionRef.current = event.target.value; setPrediction(event.target.value); setPredictionFeedback(''); setPredictionEvidenceSaved(false); persistResponseDraft({ prediction: event.target.value }); }}
           placeholder="e.g. (2, 2, 3)"
           className="mt-1 w-full rounded border border-border bg-white px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         />
