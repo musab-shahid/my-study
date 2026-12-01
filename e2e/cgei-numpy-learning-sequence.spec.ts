@@ -67,6 +67,8 @@ test.describe('CGEI NumPy learning sequence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
+    const hintsPanel = page.getByRole('region', { name: 'Work through the idea with progressive hints' });
+    await expect(hintsPanel).toHaveClass(/bg-brand-50/);
     await expect(page.getByText('Compare dimensions from the right.', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show hint 2', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Show hint 1', exact: true }).click();
