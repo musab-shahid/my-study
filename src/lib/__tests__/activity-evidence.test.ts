@@ -91,13 +91,28 @@ describe('CGEI activity evidence contract', () => {
         responseType: 'rainfall-interpretation',
         value: 'Each station uses its own valid-month count as the denominator.',
       }),
-      makeEvent(8, 'activity_submitted', {
+      makeEvent(8, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time; latitude and longitude remain.',
+      }),
+      makeEvent(9, 'response_submitted', {
+        responseType: 'missingness-rationale',
+        value: 'Exclude NaN and the fill value; each mean uses its valid count.',
+      }),
+      makeEvent(10, 'response_submitted', {
+        responseType: 'reproducibility-rationale',
+        value: 'The same seed reproduces the same generator sequence.',
+      }),
+      makeEvent(11, 'activity_submitted', {
         sourceSnapshot: 'import numpy as np\nprint(np.nanmean([12, 4]))',
         sourceSha256: 'b'.repeat(64),
         responseEventIds: [
           createActivityEvidenceEventId(context.attemptId, 5),
           createActivityEvidenceEventId(context.attemptId, 6),
           createActivityEvidenceEventId(context.attemptId, 7),
+          createActivityEvidenceEventId(context.attemptId, 8),
+          createActivityEvidenceEventId(context.attemptId, 9),
+          createActivityEvidenceEventId(context.attemptId, 10),
         ],
         assistance: { hintsRevealed: 1, codeRuns: 1 },
       }),

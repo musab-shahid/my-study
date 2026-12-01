@@ -29,7 +29,8 @@ assert "cgei-ds-o-52-arrays" in activity
 assert "cgei-ds-a-52-numpy" in assessment
 assert "cgei-ds-q-52-003" in assessment
 assert "cgei-ds-q-52-004" in assessment
-assert "cgei-ds-q-52-010" in assessment
+assert "cgei-ds-q-52-013" in assessment
+assert "cgei-ds-q-52-010" not in assessment
 
 # The existing objective explicitly includes seeded randomness. Learners need
 # to demonstrate it, not merely read about it in the lesson.
