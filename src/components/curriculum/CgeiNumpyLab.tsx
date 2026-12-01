@@ -79,6 +79,14 @@ export function CgeiNumpyLab() {
   const [saveState, setSaveState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error' | 'unavailable' | 'conflict'>('loading');
   const [hasRecovery, setHasRecovery] = useState(false);
   const [conflictSource, setConflictSource] = useState<string | null>(null);
+  const [prediction, setPrediction] = useState('');
+  const [predictionFeedback, setPredictionFeedback] = useState('');
+  const [revealedHint, setRevealedHint] = useState(0);
+  const [diagnosis, setDiagnosis] = useState('');
+  const [rainfallCounts, setRainfallCounts] = useState('');
+  const [rainfallMeans, setRainfallMeans] = useState('');
+  const [rainfallInterpretation, setRainfallInterpretation] = useState('');
+  const [rainfallFeedback, setRainfallFeedback] = useState('');
   const revisionRef = useRef(0);
   const sourceRef = useRef(STARTER_CODE);
   const dirtyRef = useRef(false);
@@ -243,6 +251,26 @@ export function CgeiNumpyLab() {
     }
   };
 
+  const checkPrediction = () => {
+    const normalizedShape = prediction.replace(/[()\s]/g, '');
+    setPredictionFeedback(normalizedShape === '2,2,3'
+      ? 'Correct: (time, latitude, longitude) = (2, 2, 3).'
+      : 'Not yet. Count the time steps first, then the latitude and longitude cells.');
+  };
+
+  const checkRainfallCalculations = () => {
+    const counts = rainfallCounts.split(/[,\s]+/).filter(Boolean).map(Number);
+    const means = rainfallMeans.split(/[,\s]+/).filter(Boolean).map(Number);
+    const countsMatch = counts.length === 2 && counts[0] === 2 && counts[1] === 3;
+    const meansMatch = means.length === 2
+      && means.every(Number.isFinite)
+      && Math.abs(means[0] - 8) <= 0.01
+      && Math.abs(means[1] - (25 / 3)) <= 0.01;
+    setRainfallFeedback(countsMatch && meansMatch
+      ? 'Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.'
+      : 'Not yet. Recheck the mask for both NaN and -9999, then divide each station total by its own valid-observation count.');
+  };
+
   return (
     <Card className="mb-6 border border-brand-200 p-card-pad sm:p-card-pad-lg">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -254,7 +282,7 @@ export function CgeiNumpyLab() {
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-muted">Objective: arrays and missing data</span>
       </div>
 
-      <div className="mt-4 rounded-lg border border-border bg-slate-50 p-3 text-sm text-muted">
+      <div className="mt-4 rounded-lg border border-border bg-brand-50 p-3 text-sm text-muted">
         <p className="font-semibold text-ink">Your scientific checks</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>Explain why the shape is (time, latitude, longitude).</li>
@@ -264,7 +292,42 @@ export function CgeiNumpyLab() {
         </ol>
       </div>
 
-      <label htmlFor="cgei-numpy-python-editor" className="mt-4 block text-sm font-semibold text-ink">Python code</label>
+
+      <section className="mt-4 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-prediction-title">
+        <h3 id="cgei-numpy-prediction-title" className="text-sm font-semibold text-ink">Predict before running</h3>
+        <p className="mt-1 text-sm text-muted">The temperature array contains 2 time steps and a 2 × 3 spatial grid. Predict its full shape before executing the worked example.</p>
+        <label htmlFor="cgei-numpy-predicted-shape" className="mt-3 block text-sm font-medium text-ink">Predicted temperature shape</label>
+        <input
+          id="cgei-numpy-predicted-shape"
+          aria-label="Predicted temperature shape"
+          value={prediction}
+          onChange={(event) => { setPrediction(event.target.value); setPredictionFeedback(''); }}
+          placeholder="e.g. (2, 2, 3)"
+          className="mt-1 w-full rounded border border-border bg-white px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <Button type="button" variant="secondary" onClick={checkPrediction} className="mt-2">Check prediction</Button>
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{predictionFeedback}</p>
+      </section>
+
+      <section className="mt-3 rounded-lg border border-border bg-slate-50 p-3" aria-labelledby="cgei-numpy-hints-title">
+        <h3 id="cgei-numpy-hints-title" className="text-sm font-semibold text-ink">Work through the idea with progressive hints</h3>
+        <p className="mt-1 text-sm text-muted">Try the prediction and inspect the example first. Reveal one hint at a time only when you need support.</p>
+        {revealedHint === 0 ? (
+          <Button type="button" variant="secondary" onClick={() => setRevealedHint(1)} className="mt-2">Show hint 1</Button>
+        ) : (
+          <>
+            <p className="mt-2 rounded bg-white p-2 text-sm text-ink">Compare dimensions from the right.</p>
+            {revealedHint === 1 ? (
+              <Button type="button" variant="secondary" onClick={() => setRevealedHint(2)} className="mt-2">Show hint 2</Button>
+            ) : (
+              <p className="mt-2 rounded bg-white p-2 text-sm text-ink">For a time mean, reduce over axis 0.</p>
+            )}
+          </>
+        )}
+      </section>
+
+      <h3 className="mt-4 text-sm font-semibold text-ink">Study the worked example</h3>
+      <label htmlFor="cgei-numpy-python-editor" className="mt-2 block text-sm font-semibold text-ink">Python code</label>
       <textarea
         id="cgei-numpy-python-editor"
         aria-label="Python code editor"
@@ -282,7 +345,7 @@ export function CgeiNumpyLab() {
       />
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" onClick={run} disabled={status === 'running' || !source.trim()}>
+        <Button type="button" onClick={run} disabled={status === 'running' || !source.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'}>
           <Play className="mr-2 h-4 w-4" /> Run code
         </Button>
         {status === 'running' ? (
@@ -331,6 +394,59 @@ export function CgeiNumpyLab() {
           )}
         </section>
       )}
+
+      <section className="mt-4 rounded-lg border border-border bg-white p-3" aria-labelledby="cgei-numpy-diagnosis-title">
+        <h3 id="cgei-numpy-diagnosis-title" className="text-sm font-semibold text-ink">Diagnose the broadcasting error</h3>
+        <p className="mt-1 text-sm text-muted">The worked example tries to add arrays shaped (2, 3) and (4,). Explain which dimensions are compared and why the operation cannot be broadcast.</p>
+        <label htmlFor="cgei-numpy-diagnosis-response" className="mt-3 block text-sm font-medium text-ink">Explain why the arrays cannot broadcast</label>
+        <textarea
+          id="cgei-numpy-diagnosis-response"
+          aria-label="Explain why the arrays cannot broadcast"
+          value={diagnosis}
+          onChange={(event) => setDiagnosis(event.target.value)}
+          rows={3}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+      </section>
+
+      <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-transfer-title">
+        <h3 id="cgei-numpy-transfer-title" className="text-sm font-semibold text-ink">Independent transfer: rainfall</h3>
+        <p className="mt-1 text-sm text-muted">Apply the same scientific reasoning to monthly rainfall at two stations. This task has a different shape and missingness pattern from the worked example. First write and run your own NumPy solution in the editor above; then use these fields to check your numerical results.</p>
+        <label htmlFor="cgei-numpy-rainfall-counts" className="mt-3 block text-sm font-medium text-ink">Rainfall valid counts by station</label>
+        <textarea
+          id="cgei-numpy-rainfall-counts"
+          aria-label="Rainfall valid counts by station"
+          value={rainfallCounts}
+          onChange={(event) => { setRainfallCounts(event.target.value); setRainfallFeedback(''); }}
+          placeholder="Two counts, e.g. 2, 3"
+          rows={1}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <label htmlFor="cgei-numpy-rainfall-means" className="mt-3 block text-sm font-medium text-ink">Rainfall means by station in millimetres</label>
+        <textarea
+          id="cgei-numpy-rainfall-means"
+          aria-label="Rainfall means by station in millimetres"
+          value={rainfallMeans}
+          onChange={(event) => { setRainfallMeans(event.target.value); setRainfallFeedback(''); }}
+          placeholder="Two means, e.g. 8, 8.33"
+          rows={1}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <Button type="button" variant="secondary" onClick={checkRainfallCalculations} className="mt-2">Check rainfall calculations</Button>
+        <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{rainfallFeedback}</p>
+        <label htmlFor="cgei-numpy-rainfall-interpretation" className="mt-3 block text-sm font-medium text-ink">Rainfall interpretation and limitation</label>
+        <textarea
+          id="cgei-numpy-rainfall-interpretation"
+          aria-label="Rainfall interpretation and limitation"
+          value={rainfallInterpretation}
+          onChange={(event) => setRainfallInterpretation(event.target.value)}
+          placeholder="Explain the denominator at each station and one limitation of this short record."
+          rows={3}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <p className="mt-2 text-xs leading-relaxed text-muted">The numerical check is formative arithmetic feedback only. Your written scientific interpretation is not automatically graded, and these responses do not update mastery or certify proficiency. Copy useful reasoning into your own notes before leaving this page; these response fields are not saved with the local code draft.</p>
+      </section>
+
       <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft is saved locally on this device. It is not part of your account cloud backup and does not sync to other devices. Execution output is not saved.</p>
 
       <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
