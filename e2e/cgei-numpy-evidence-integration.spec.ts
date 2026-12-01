@@ -67,6 +67,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
+    const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
+    await expect(saveAttempt).toBeDisabled();
     const prediction = page.getByLabel('Predicted temperature shape');
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
@@ -76,6 +78,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Python code editor').fill('print("evidence run")');
     await page.getByRole('button', { name: 'Run code', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Python output' })).toContainText('evidence run', { timeout: 60_000 });
+    await expect(saveAttempt).toBeEnabled();
 
     const diagnosis = 'The trailing dimensions 3 and 4 differ and neither is 1.';
     const shapeAxisRationale = 'The first axis indexes time, so axis 0 is the time dimension; latitude and longitude remain.';
@@ -172,7 +175,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect(page.getByLabel('Rainfall valid counts by station')).toHaveValue('2, 3');
     await expect(page.getByLabel('Rainfall means by station in millimetres')).toHaveValue('8, 8.33');
     await expect(page.getByLabel('Rainfall interpretation and limitation')).toHaveValue('The short record may not represent long-term climate.');
-    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeDisabled();
     const events = await readAttemptEvents(page);
     expect(events.filter((event) => event.kind === 'activity_submitted')).toHaveLength(0);
   });
