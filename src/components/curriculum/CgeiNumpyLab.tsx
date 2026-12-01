@@ -296,8 +296,10 @@ export function CgeiNumpyLab() {
             occurredAt: Date.now(),
             kind: 'activity_started',
           };
-          await getDefaultActivityEvidenceLog().append(started);
-          sequenceRef.current = 1;
+          await enqueueEvidence(async () => {
+            await getDefaultActivityEvidenceLog().append(started);
+            sequenceRef.current = 1;
+          });
         }
         try {
           const rawDraft = localStorage.getItem(NUMPY_RESPONSE_DRAFT_KEY);
@@ -327,6 +329,24 @@ export function CgeiNumpyLab() {
     })();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!evidenceReady || !attemptRef.current) return;
+    const draft: NumpyResponseDraft = {
+      attemptId: attemptRef.current.attemptId,
+      prediction,
+      revealedHint,
+      diagnosis,
+      rainfallCounts,
+      rainfallMeans,
+      rainfallInterpretation,
+    };
+    try {
+      localStorage.setItem(NUMPY_RESPONSE_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      setEvidenceError('Your written-response draft could not be saved in this browser.');
+    }
+  }, [evidenceReady, prediction, revealedHint, diagnosis, rainfallCounts, rainfallMeans, rainfallInterpretation]);
 
   useEffect(() => {
     let active = true;
@@ -558,7 +578,7 @@ export function CgeiNumpyLab() {
           placeholder="e.g. (2, 2, 3)"
           className="mt-1 w-full rounded border border-border bg-white px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         />
-        <Button type="button" variant="secondary" onClick={checkPrediction} className="mt-2">Check prediction</Button>
+        <Button type="button" variant="secondary" onClick={checkPrediction} disabled={!evidenceReady || attemptSaved} className="mt-2">Check prediction</Button>
         <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{predictionFeedback}</p>
       </section>
 
@@ -566,12 +586,12 @@ export function CgeiNumpyLab() {
         <h3 id="cgei-numpy-hints-title" className="text-sm font-semibold text-ink">Work through the idea with progressive hints</h3>
         <p className="mt-1 text-sm text-muted">Try the prediction and inspect the example first. Reveal one hint at a time only when you need support.</p>
         {revealedHint === 0 ? (
-          <Button type="button" variant="secondary" onClick={() => { setRevealedHint(1); hintCountRef.current = Math.max(hintCountRef.current, 1); persistResponseDraft({ revealedHint: 1 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-dimensions-from-right', ordinal: 1 }); }} className="mt-2">Show hint 1</Button>
+          <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(1); hintCountRef.current = Math.max(hintCountRef.current, 1); persistResponseDraft({ revealedHint: 1 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-dimensions-from-right', ordinal: 1 }); }} className="mt-2">Show hint 1</Button>
         ) : (
           <>
             <p className="mt-2 rounded bg-white p-2 text-sm text-ink">Compare dimensions from the right.</p>
             {revealedHint === 1 ? (
-              <Button type="button" variant="secondary" onClick={() => { setRevealedHint(2); hintCountRef.current = Math.max(hintCountRef.current, 2); persistResponseDraft({ revealedHint: 2 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-time-mean-axis-0', ordinal: 2 }); }} className="mt-2">Show hint 2</Button>
+              <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(2); hintCountRef.current = Math.max(hintCountRef.current, 2); persistResponseDraft({ revealedHint: 2 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-time-mean-axis-0', ordinal: 2 }); }} className="mt-2">Show hint 2</Button>
             ) : (
               <p className="mt-2 rounded bg-white p-2 text-sm text-ink">For a time mean, reduce over axis 0.</p>
             )}
@@ -588,7 +608,7 @@ export function CgeiNumpyLab() {
         autoCapitalize="off"
         autoCorrect="off"
         value={source}
-        disabled={!draftReady || saveState === 'conflict'}
+        disabled={!draftReady || saveState === 'conflict' || attemptSaved}
         onChange={(event) => {
           sourceRef.current = event.target.value;
           dirtyRef.current = true;
@@ -598,7 +618,7 @@ export function CgeiNumpyLab() {
       />
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" onClick={run} disabled={status === 'running' || !source.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'}>
+        <Button type="button" onClick={run} disabled={!evidenceReady || attemptSaved || status === 'running' || !source.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'}>
           <Play className="mr-2 h-4 w-4" /> Run code
         </Button>
         {status === 'running' ? (
@@ -655,6 +675,7 @@ export function CgeiNumpyLab() {
         <textarea
           id="cgei-numpy-diagnosis-response"
           aria-label="Explain why the arrays cannot broadcast"
+          disabled={attemptSaved}
           value={diagnosis}
           onChange={(event) => { setDiagnosis(event.target.value); persistResponseDraft({ diagnosis: event.target.value }); }}
           rows={3}
@@ -669,6 +690,7 @@ export function CgeiNumpyLab() {
         <textarea
           id="cgei-numpy-rainfall-counts"
           aria-label="Rainfall valid counts by station"
+          disabled={attemptSaved}
           value={rainfallCounts}
           onChange={(event) => { setRainfallCounts(event.target.value); setRainfallFeedback(''); persistResponseDraft({ rainfallCounts: event.target.value }); }}
           placeholder="Two counts, e.g. 2, 3"
@@ -679,6 +701,7 @@ export function CgeiNumpyLab() {
         <textarea
           id="cgei-numpy-rainfall-means"
           aria-label="Rainfall means by station in millimetres"
+          disabled={attemptSaved}
           value={rainfallMeans}
           onChange={(event) => { setRainfallMeans(event.target.value); setRainfallFeedback(''); persistResponseDraft({ rainfallMeans: event.target.value }); }}
           placeholder="Two means, e.g. 8, 8.33"
@@ -691,6 +714,7 @@ export function CgeiNumpyLab() {
         <textarea
           id="cgei-numpy-rainfall-interpretation"
           aria-label="Rainfall interpretation and limitation"
+          disabled={attemptSaved}
           value={rainfallInterpretation}
           onChange={(event) => { setRainfallInterpretation(event.target.value); persistResponseDraft({ rainfallInterpretation: event.target.value }); }}
           placeholder="Explain the denominator at each station and one limitation of this short record."
