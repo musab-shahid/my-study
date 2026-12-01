@@ -272,7 +272,7 @@ export function CgeiNumpyLab() {
         autoCapitalize="off"
         autoCorrect="off"
         value={source}
-        disabled={!draftReady}
+        disabled={!draftReady || saveState === 'conflict'}
         onChange={(event) => {
           sourceRef.current = event.target.value;
           dirtyRef.current = true;
@@ -290,7 +290,7 @@ export function CgeiNumpyLab() {
             <Square className="mr-2 h-4 w-4" /> Stop
           </Button>
         ) : null}
-        <Button type="button" variant="secondary" onClick={reset}>
+        <Button type="button" variant="secondary" onClick={reset} disabled={saveState === 'conflict'}>
           <RotateCcw className="mr-2 h-4 w-4" /> Reset code
         </Button>
       </div>
