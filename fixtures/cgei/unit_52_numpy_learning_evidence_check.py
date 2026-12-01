@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Acceptance checks for the existing Unit 5.2 NumPy learning objective.
+"""Acceptance checks for objective-to-assessment alignment in Unit 5.2 NumPy.
 
-These tests intentionally fail until the NumPy activity elicits evidence for
-all parts of its existing objective. They do not change quiz scoring or IDs.
+These checks preserve existing curriculum IDs and quiz scoring semantics.
 """
 from __future__ import annotations
 
