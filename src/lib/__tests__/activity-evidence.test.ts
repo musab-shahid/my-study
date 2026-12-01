@@ -94,7 +94,11 @@ describe('CGEI activity evidence contract', () => {
       makeEvent(8, 'activity_submitted', {
         sourceSnapshot: 'import numpy as np\nprint(np.nanmean([12, 4]))',
         sourceSha256: 'b'.repeat(64),
-        responseEventIds: [5, 6, 7],
+        responseEventIds: [
+          createActivityEvidenceEventId(context.attemptId, 5),
+          createActivityEvidenceEventId(context.attemptId, 6),
+          createActivityEvidenceEventId(context.attemptId, 7),
+        ],
         assistance: { hintsRevealed: 1, codeRuns: 1 },
       }),
     ];
@@ -144,17 +148,14 @@ describe('CGEI activity evidence contract', () => {
     assert.equal(await log.count(), 1);
   });
 
-  it('keeps a batch atomic when two different events claim the same attempt sequence', async () => {
+  it('keeps a batch atomic when an event ID is reused with a conflicting payload', async () => {
     const log = new MemoryActivityEvidenceLog();
     const started = makeEvent(0, 'activity_started');
-    const collision = {
-      ...makeEvent(0, 'hint_revealed', { hintId: 'hint-1', ordinal: 1 }),
-      id: 'attempt-numpy-1:another-event',
-    };
+    const collision = { ...started, occurredAt: started.occurredAt + 1 };
     await assert.rejects(
       () => log.appendMany([started, collision]),
       (error: unknown) => error instanceof ActivityEvidencePersistenceError
-        && error.category === 'sequence_conflict',
+        && error.category === 'batch_conflict',
     );
     assert.equal(await log.count(), 0);
   });
