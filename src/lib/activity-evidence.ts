@@ -671,14 +671,17 @@ export function replayActivityAttempt(
   }
 
   const responses = ordered.filter((event): event is ActivityResponseEvidence => event.kind === 'response_submitted');
-  const responseIds = new Set(responses.map((event) => event.id));
+  const responsesById = new Map(responses.map((event) => [event.id, event]));
   const submission = [...ordered].reverse().find(
     (event): event is ActivitySubmittedEvidence => event.kind === 'activity_submitted',
   ) ?? null;
-  if (submission && submission.responseEventIds.some((id) => !responseIds.has(id))) {
+  if (submission && submission.responseEventIds.some((id) => {
+    const response = responsesById.get(id);
+    return !response || response.sequence >= submission.sequence;
+  })) {
     throw new ActivityEvidencePersistenceError(
       'batch_conflict',
-      'Activity submission references response events that are missing from this attempt.',
+      'Activity submission references response events that are missing from this attempt or were recorded after submission.',
       submission.id,
     );
   }
