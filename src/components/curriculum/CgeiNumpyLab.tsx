@@ -582,7 +582,7 @@ export function CgeiNumpyLab() {
         <p role="status" aria-live="polite" className="mt-2 text-sm text-muted">{predictionFeedback}</p>
       </section>
 
-      <section className="mt-3 rounded-lg border border-border bg-slate-50 p-3" aria-labelledby="cgei-numpy-hints-title">
+      <section className="mt-3 rounded-lg border border-brand-100 bg-brand-50 p-3" aria-labelledby="cgei-numpy-hints-title">
         <h3 id="cgei-numpy-hints-title" className="text-sm font-semibold text-ink">Work through the idea with progressive hints</h3>
         <p className="mt-1 text-sm text-muted">Try the prediction and inspect the example first. Reveal one hint at a time only when you need support.</p>
         {revealedHint === 0 ? (
