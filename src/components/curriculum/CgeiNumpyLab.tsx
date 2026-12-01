@@ -312,9 +312,9 @@ export function CgeiNumpyLab() {
         )}
       </div>
       {saveState === 'conflict' && conflictSource !== null && (
-        <section className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
-          <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-amber-950">Your unsaved code from this tab is preserved</h3>
-          <p className="mt-1 text-xs leading-relaxed text-amber-900">Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.</p>
+        <section className="mt-3 rounded-lg border border-warning-100 bg-warning-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
+          <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-ink">Your unsaved code from this tab is preserved</h3>
+          <p className="mt-1 text-xs leading-relaxed text-warning-700">Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.</p>
           <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-amber-950">Unsaved code from this tab</label>
           <textarea
             id="cgei-numpy-conflict-source"
@@ -322,7 +322,7 @@ export function CgeiNumpyLab() {
             readOnly
             value={conflictSource}
             rows={8}
-            className="mt-1 w-full resize-y rounded border border-amber-400 bg-white p-3 font-mono text-xs text-slate-950"
+            className="mt-1 w-full resize-y rounded border border-warning-500 bg-white p-3 font-mono text-xs text-ink"
           />
           <Button type="button" variant="secondary" onClick={loadLatestSavedDraft} className="mt-2">
             Load latest saved draft
