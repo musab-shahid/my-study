@@ -320,15 +320,22 @@ export async function restorePreviousCgeiLabArtifact(
           source: recoveryValue.source,
           updatedAt: now,
         };
-        recoveryStore.put({
-          activityId,
-          source: current?.source ?? '',
-          revision: current?.revision ?? 0,
-          updatedAt: current?.updatedAt ?? now,
-          capturedAt: now,
-        } satisfies CgeiLabArtifactRecovery);
+        if (current) {
+          recoveryStore.put({
+            activityId,
+            source: current.source,
+            revision: current.revision,
+            updatedAt: current.updatedAt,
+            capturedAt: now,
+          } satisfies CgeiLabArtifactRecovery);
+        } else {
+          // A recovery record must always represent a real, previously saved
+          // draft. A synthetic revision-0 record is invalid and would make
+          // the restored draft fail validation on the next load.
+          recoveryStore.delete(activityId);
+        }
         currentStore.put(next);
-        result = { artifact: next, hasRecovery: true };
+        result = { artifact: next, hasRecovery: Boolean(current) };
       };
       currentRequest.onsuccess = () => { currentDone = true; finish(); };
       recoveryRequest.onsuccess = () => { recoveryDone = true; finish(); };
