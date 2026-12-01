@@ -78,6 +78,7 @@ export function CgeiNumpyLab() {
   const [draftReady, setDraftReady] = useState(false);
   const [saveState, setSaveState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error' | 'unavailable' | 'conflict'>('loading');
   const [hasRecovery, setHasRecovery] = useState(false);
+  const [conflictSource, setConflictSource] = useState<string | null>(null);
   const revisionRef = useRef(0);
   const sourceRef = useRef(STARTER_CODE);
   const dirtyRef = useRef(false);
@@ -127,7 +128,10 @@ export function CgeiNumpyLab() {
         })
         .catch((error: unknown) => {
           if (error instanceof CgeiLabArtifactError && error.code === 'conflict') {
+            // Preserve the latest text in this tab before presenting any
+            // option to replace the editor with another tab's saved revision.
             conflictRef.current = true;
+            setConflictSource(sourceRef.current);
             setSaveState('conflict');
           } else {
             setSaveState('error');
@@ -191,6 +195,30 @@ export function CgeiNumpyLab() {
     setSaveState('saving');
     setSource(STARTER_CODE);
     setStdout('');
+  };
+
+  const loadLatestSavedDraft = async () => {
+    if (!draftReady || !conflictRef.current) return;
+    try {
+      const snapshot = await loadCgeiLabArtifact(NUMPY_ACTIVITY_ID);
+      if (!snapshot.artifact) {
+        setSaveState('error');
+        return;
+      }
+      // Keep conflictSource untouched: the learner can still select and copy
+      // their stale-tab work after the editor switches to the latest revision.
+      revisionRef.current = snapshot.artifact.revision;
+      sourceRef.current = snapshot.artifact.source;
+      dirtyRef.current = false;
+      setSource(snapshot.artifact.source);
+      setHasRecovery(snapshot.hasRecovery);
+      conflictRef.current = false;
+      setSaveState('saved');
+    } catch {
+      // Do not unlock editing or discard the stale source when storage cannot
+      // be read. The learner can retry after resolving the storage problem.
+      setSaveState('conflict');
+    }
   };
 
   const recoverPreviousDraft = async () => {
@@ -283,6 +311,24 @@ export function CgeiNumpyLab() {
           </Button>
         )}
       </div>
+      {saveState === 'conflict' && conflictSource !== null && (
+        <section className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3" aria-labelledby="cgei-numpy-conflict-title">
+          <h3 id="cgei-numpy-conflict-title" className="text-sm font-semibold text-amber-950">Your unsaved code from this tab is preserved</h3>
+          <p className="mt-1 text-xs leading-relaxed text-amber-900">Another tab saved a newer draft first. Your edits below have not been saved. Copy them somewhere safe before closing this tab. Loading the latest draft will replace the editor, but this read-only copy will remain available until you leave this page.</p>
+          <label htmlFor="cgei-numpy-conflict-source" className="mt-2 block text-xs font-semibold text-amber-950">Unsaved code from this tab</label>
+          <textarea
+            id="cgei-numpy-conflict-source"
+            aria-label="Unsaved code from this tab"
+            readOnly
+            value={conflictSource}
+            rows={8}
+            className="mt-1 w-full resize-y rounded border border-amber-400 bg-white p-3 font-mono text-xs text-slate-950"
+          />
+          <Button type="button" variant="secondary" onClick={loadLatestSavedDraft} className="mt-2">
+            Load latest saved draft
+          </Button>
+        </section>
+      )}
       <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft is saved locally on this device. It is not part of your account cloud backup and does not sync to other devices. Execution output is not saved.</p>
 
       <div className="mt-4 rounded-lg border border-slate-300 bg-slate-950 p-3 text-slate-100" role="region" aria-label="Python output" aria-live="off">
