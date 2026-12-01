@@ -53,11 +53,14 @@ test.describe('CGEI NumPy learning sequence', () => {
     await expect(page.getByRole('heading', { name: 'Predict before running', exact: true })).toBeVisible();
     await expect(prediction).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check prediction', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Run code', exact: true })).toBeVisible();
+    const runButton = page.getByRole('button', { name: 'Run code', exact: true });
+    await expect(runButton).toBeVisible();
+    await expect(runButton).toBeDisabled();
 
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await expect(page.getByText('Correct: (time, latitude, longitude) = (2, 2, 3).', { exact: true })).toBeVisible();
+    await expect(runButton).toBeEnabled();
   });
 
   test('reveals hints progressively instead of exposing every answer immediately', async ({ page }) => {
@@ -83,6 +86,11 @@ test.describe('CGEI NumPy learning sequence', () => {
     await expect(page.getByLabel('Rainfall means by station in millimetres')).toBeVisible();
     await expect(page.getByLabel('Rainfall interpretation and limitation')).toBeVisible();
     await expect(page.getByText(/different shape and missingness pattern/i)).toBeVisible();
+
+    await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText('Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.', { exact: true })).toBeVisible();
   });
 
   test('includes an explicit error-diagnosis response before independent transfer', async ({ page }) => {
