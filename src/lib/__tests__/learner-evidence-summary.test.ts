@@ -46,10 +46,14 @@ describe('learner evidence summary', () => {
         durationMs: 10,
         runtimeVersion: 't',
       }),
-      event('att1', 'cgei-ds-a-52-numpy', 2, 'activity_submitted', 3, {
+      event('att1', 'cgei-ds-a-52-numpy', 2, 'response_submitted', 3, {
+        responseType: 'missingness-rationale',
+        value: 'used a mask for missing values',
+      }),
+      event('att1', 'cgei-ds-a-52-numpy', 3, 'activity_submitted', 4, {
         sourceSnapshot: 'print(1)',
         sourceSha256: 'c'.repeat(64),
-        responseEventIds: [],
+        responseEventIds: [createActivityEvidenceEventId('att1', 2)],
         assistance: { hintsRevealed: 0, codeRuns: 1 },
       }),
     ];

@@ -27,6 +27,17 @@ import { compareSchedulersOnLog } from '@/lib/fsrs-shadow-compare';
 import { countMasteredTopics } from '@/lib/attention';
 import { getSubjectColor } from '@/data/subject-colors';
 import { LearnerEvidenceDebugPanel } from '@/components/LearnerEvidenceDebugPanel';
+import {
+  PageContainer,
+  ScreenHeader,
+  PurposeLine,
+  Card,
+  EmptyState,
+  StreakIndicator,
+  ProgressBar,
+  ListRow,
+  AchievementBadge,
+} from '@/components/ui';
 import type { SubjectId } from '@/types';
 import { CHART_COLORS } from '@/lib/chart-colors';
 

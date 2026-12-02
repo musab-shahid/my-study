@@ -94,10 +94,14 @@ describe('practical competence signal', () => {
         durationMs: 90,
         runtimeVersion: 'pyodide-test',
       }),
-      makeEvent(6, 'activity_submitted', {
+      makeEvent(6, 'response_submitted', {
+        responseType: 'missingness-rationale',
+        value: 'used a mask for missing values',
+      }),
+      makeEvent(7, 'activity_submitted', {
         sourceSnapshot: 'print(1)',
         sourceSha256: HASH_C,
-        responseEventIds: [],
+        responseEventIds: [createActivityEvidenceEventId(context.attemptId, 6)],
         assistance: { hintsRevealed: 3, codeRuns: 2 },
       }),
     ];

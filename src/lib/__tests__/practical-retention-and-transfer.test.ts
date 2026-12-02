@@ -52,10 +52,14 @@ function independentAttempt(
       durationMs: 50,
       runtimeVersion: 'test',
     }),
-    event(attemptId, activityId, 2, 'activity_submitted', startAt + 2000, {
+    event(attemptId, activityId, 2, 'response_submitted', startAt + 1500, {
+      responseType: 'missingness-rationale',
+      value: 'used a mask for missing values',
+    }),
+    event(attemptId, activityId, 3, 'activity_submitted', startAt + 2000, {
       sourceSnapshot: 'print(1)',
       sourceSha256: 'a'.repeat(64),
-      responseEventIds: [],
+      responseEventIds: [createActivityEvidenceEventId(attemptId, 2)],
       assistance: { hintsRevealed: 0, codeRuns: 1 },
     }),
   ];
@@ -77,10 +81,14 @@ function assistedAttempt(
       durationMs: 50,
       runtimeVersion: 'test',
     }),
-    event(attemptId, activityId, 5, 'activity_submitted', startAt + 2000, {
+    event(attemptId, activityId, 5, 'response_submitted', startAt + 1500, {
+      responseType: 'missingness-rationale',
+      value: 'used a mask for missing values',
+    }),
+    event(attemptId, activityId, 6, 'activity_submitted', startAt + 2000, {
       sourceSnapshot: 'print(1)',
       sourceSha256: 'b'.repeat(64),
-      responseEventIds: [],
+      responseEventIds: [createActivityEvidenceEventId(attemptId, 5)],
       assistance: { hintsRevealed: 3, codeRuns: 1 },
     }),
   ];
