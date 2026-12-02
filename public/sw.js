@@ -1,6 +1,6 @@
-// v4: discards any runtime-file responses cached while a bad SPA fallback
-// served HTML with a 200 status for /python-lab/ requests.
-const CACHE = 'examprep-v4';
+// Keep the established shell-cache identifier; activation selectively purges
+// Python runtime responses that may have been cached from an SPA HTML fallback.
+const CACHE = 'examprep-v3';
 const PACK_CACHE_ROOT_PREFIX = 'my-study-offline-pack-';
 const PACK_CACHE_PREFIX = `${PACK_CACHE_ROOT_PREFIX}${CACHE}-`;
 const PRECACHE = [
@@ -107,7 +107,17 @@ self.addEventListener('message', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
+    caches.open(CACHE).then(async (shellCache) => {
+      // A prior SPA fallback could have cached index.html as a successful
+      // Python module response. Remove only runtime-path entries, not the
+      // established shell cache or any explicitly saved offline packs.
+      const requests = await shellCache.keys();
+      await Promise.all(
+        requests
+          .filter((request) => new URL(request.url).pathname.startsWith('/python-lab/'))
+          .map((request) => shellCache.delete(request))
+      );
+    }).then(() => caches.keys()).then((keys) =>
       Promise.all(
         keys
           .filter((key) => key !== CACHE && !key.startsWith(PACK_CACHE_ROOT_PREFIX))
