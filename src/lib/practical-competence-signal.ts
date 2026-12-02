@@ -15,7 +15,7 @@
  * - The signal is per-attempt and does not aggregate across activities.
  */
 
-import type { ActivityAttemptReplay, ActivityExecutionOutcome } from './activity-evidence.ts';
+import type { ActivityAttemptReplay } from './activity-evidence.ts';
 
 export type PracticalAssistanceLevel = 'none' | 'minimal' | 'moderate' | 'heavy';
 
