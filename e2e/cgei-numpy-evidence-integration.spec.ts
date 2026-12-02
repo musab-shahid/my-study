@@ -99,6 +99,20 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
 
+    // Numerical transfer evidence must be checked, not merely present as parseable text.
+    await expect(saveAttempt).toBeDisabled();
+    await page.getByLabel('Rainfall valid counts by station').fill('2, 2');
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 12.5');
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText('Not yet. Recheck the mask for both NaN and -9999, then divide each station total by its own valid-observation count.', { exact: true })).toBeVisible();
+    await expect(saveAttempt).toBeDisabled();
+
+    await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText('Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.', { exact: true })).toBeVisible();
+    await expect(saveAttempt).toBeEnabled();
+
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
     await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
