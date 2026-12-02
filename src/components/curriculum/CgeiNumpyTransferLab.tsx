@@ -37,7 +37,6 @@ export function CgeiNumpyTransferLab() {
   const [attemptSaved, setAttemptSaved] = useState(false);
   const [signal, setSignal] = useState<PracticalCompetenceSignal | null>(null);
   const [error, setError] = useState('');
-  const [hasExecuted, setHasExecuted] = useState(false);
   const attemptRef = useRef<Meta | null>(null);
   const sequenceRef = useRef(0);
   const runCountRef = useRef(0);
@@ -89,7 +88,6 @@ export function CgeiNumpyTransferLab() {
         if (latestRun && latestRun.kind === 'code_executed') {
           lastHashRef.current = latestRun.sourceSha256;
           const currentHash = await sha256Text(sourceRef.current);
-          if (active) setHasExecuted(currentHash === latestRun.sourceSha256);
         }
         if (events.length === 0) {
           const started: ActivityEvidenceEvent = {
@@ -138,7 +136,6 @@ export function CgeiNumpyTransferLab() {
       setStatus('complete');
       const hash = await sha256Text(runSource);
       lastHashRef.current = hash;
-      setHasExecuted(await sha256Text(sourceRef.current) === hash);
       const seq = sequenceRef.current;
       const event: ActivityEvidenceEvent = {
         schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -173,7 +170,6 @@ export function CgeiNumpyTransferLab() {
       if (!infrastructureFailure) {
         const hash = await sha256Text(runSource);
         lastHashRef.current = hash;
-        setHasExecuted(await sha256Text(sourceRef.current) === hash);
         const seq = sequenceRef.current;
         const event: ActivityEvidenceEvent = {
           schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
