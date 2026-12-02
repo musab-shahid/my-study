@@ -679,12 +679,12 @@ export function CgeiNumpyLab() {
         <h3 id="cgei-numpy-hints-title" className="text-sm font-semibold text-ink">Work through the idea with progressive hints</h3>
         <p className="mt-1 text-sm text-muted">Try the prediction and inspect the example first. Reveal one hint at a time only when you need support.</p>
         {revealedHint === 0 ? (
-          <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(1); hintCountRef.current = Math.max(hintCountRef.current, 1); persistResponseDraft({ revealedHint: 1 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-dimensions-from-right', ordinal: 1 }); }} className="mt-2">Show hint 1</Button>
+          <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(1); hintCountRef.current = Math.max(hintCountRef.current, 1); persistResponseDraft({ revealedHint: 1 }); recordEvent({ kind: 'hint_revealed', hintId: 'numpy-dimensions-from-right', ordinal: 1 }).catch((error: unknown) => setEvidenceError(error instanceof Error ? error.message : 'Hint evidence could not be saved.')); }} className="mt-2">Show hint 1</Button>
         ) : (
           <>
             <p className="mt-2 rounded bg-white p-2 text-sm text-ink">Compare dimensions from the right.</p>
             {revealedHint === 1 ? (
-              <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(2); hintCountRef.current = Math.max(hintCountRef.current, 2); persistResponseDraft({ revealedHint: 2 }); void recordEvent({ kind: 'hint_revealed', hintId: 'numpy-time-mean-axis-0', ordinal: 2 }); }} className="mt-2">Show hint 2</Button>
+              <Button type="button" variant="secondary" disabled={!evidenceReady || attemptSaved} onClick={() => { setRevealedHint(2); hintCountRef.current = Math.max(hintCountRef.current, 2); persistResponseDraft({ revealedHint: 2 }); recordEvent({ kind: 'hint_revealed', hintId: 'numpy-time-mean-axis-0', ordinal: 2 }).catch((error: unknown) => setEvidenceError(error instanceof Error ? error.message : 'Hint evidence could not be saved.')); }} className="mt-2">Show hint 2</Button>
             ) : (
               <p className="mt-2 rounded bg-white p-2 text-sm text-ink">For a time mean, reduce over axis 0.</p>
             )}

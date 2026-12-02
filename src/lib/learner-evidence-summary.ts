@@ -57,6 +57,15 @@ export function summarizeLearnerEvidence(
       // Skip invalid attempts.
     }
   }
+  // Order by submission time (latest attempt last) so "latest signal" in
+  // downstream consumers means latest-submitted, not latest-started.
+  const lastEventAt = new Map<string, number>();
+  for (const [attemptId, events] of byAttempt) {
+    lastEventAt.set(attemptId, Math.max(...events.map((e) => e.occurredAt)));
+  }
+  practicalSignals.sort(
+    (a, b) => (lastEventAt.get(a.attemptId) ?? 0) - (lastEventAt.get(b.attemptId) ?? 0),
+  );
 
   const practicalDelayedRetention = practicalEvents.length
     ? computePracticalDelayedRetention(practicalEvents)

@@ -75,10 +75,22 @@ export function CgeiNumpyTransferLab() {
           const draft = localStorage.getItem(DRAFT_KEY);
           if (draft) {
             const parsed = JSON.parse(draft) as { source?: string; explanation?: string };
-            if (parsed.source) setSource(parsed.source);
+            if (parsed.source) {
+              sourceRef.current = parsed.source;
+              setSource(parsed.source);
+            }
             if (parsed.explanation) setExplanation(parsed.explanation);
           }
         } catch { /* ignore */ }
+        // Restore the fingerprint of the last executed run so an unedited
+        // draft does not force a re-run after a page reload.
+        const codeRuns = events.filter((e) => e.kind === 'code_executed');
+        const latestRun = codeRuns[codeRuns.length - 1];
+        if (latestRun && latestRun.kind === 'code_executed') {
+          lastHashRef.current = latestRun.sourceSha256;
+          const currentHash = await sha256Text(sourceRef.current);
+          if (active) setHasExecuted(currentHash === latestRun.sourceSha256);
+        }
         if (events.length === 0) {
           const started: ActivityEvidenceEvent = {
             schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
