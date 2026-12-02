@@ -5,13 +5,15 @@
  * predictions, hints, executions, written responses and submissions are not
  * reduced to quiz correctness or automatically converted into mastery.
  */
-export const ACTIVITY_EVIDENCE_SCHEMA_VERSION = 2;
+export const ACTIVITY_EVIDENCE_SCHEMA_VERSION = 3;
 export const ACTIVITY_EVIDENCE_MAX_SOURCE_BYTES = 256 * 1024;
 
 export type ActivityEvidenceResponseType =
   | 'broadcasting-diagnosis'
   | 'rainfall-valid-counts'
   | 'rainfall-means'
+  | 'numpy-transfer-valid-counts'
+  | 'numpy-transfer-means'
   | 'rainfall-interpretation'
   | 'shape-axis-rationale'
   | 'missingness-rationale'
@@ -161,6 +163,18 @@ function isValidResponse(type: unknown, value: unknown, schemaVersion: number): 
       && value.length === 2
       && value.every((item) => typeof item === 'number' && Number.isFinite(item));
   }
+  if (type === 'numpy-transfer-valid-counts') {
+    return schemaVersion >= 3
+      && Array.isArray(value)
+      && value.length === 3
+      && value.every((item) => isNonNegativeInteger(item));
+  }
+  if (type === 'numpy-transfer-means') {
+    return schemaVersion >= 3
+      && Array.isArray(value)
+      && value.length === 3
+      && value.every((item) => typeof item === 'number' && Number.isFinite(item));
+  }
   return false;
 }
 
@@ -170,7 +184,7 @@ export function validateActivityEvidenceEvent(
   if (!isRecord(value)) return { valid: false, errors: ['invalid_event'] };
 
   const errors: ActivityEvidenceValidationError[] = [];
-  if (value.schemaVersion !== 1 && value.schemaVersion !== ACTIVITY_EVIDENCE_SCHEMA_VERSION) errors.push('invalid_schemaVersion');
+  if (value.schemaVersion !== 1 && value.schemaVersion !== 2 && value.schemaVersion !== ACTIVITY_EVIDENCE_SCHEMA_VERSION) errors.push('invalid_schemaVersion');
   const expectedId = isNonEmptyString(value.attemptId) && isNonNegativeInteger(value.sequence)
     ? createActivityEvidenceEventId(value.attemptId, value.sequence)
     : null;
