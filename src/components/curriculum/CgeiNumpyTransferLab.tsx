@@ -423,10 +423,10 @@ export function CgeiNumpyTransferLab() {
       <section className="mt-3 rounded border border-border bg-slate-50 p-3" aria-labelledby="cgei-numpy-transfer-check-title">
         <h4 id="cgei-numpy-transfer-check-title" className="text-xs font-semibold text-ink">Check your numerical results</h4>
         <p className="mt-1 text-xs text-muted">Enter the valid-day counts and means produced by your code, in station order A, B, C.</p>
-        <label htmlFor="cgei-numpy-transfer-counts" className="mt-3 block text-xs font-medium text-ink">Transfer rainfall valid counts by station</label>
+        <label htmlFor="cgei-numpy-transfer-counts" className="mt-3 block text-xs font-medium text-ink">Transfer valid-day counts (A, B, C)</label>
         <input
           id="cgei-numpy-transfer-counts"
-          aria-label="Transfer rainfall valid counts by station"
+          aria-label="Transfer valid-day counts (A, B, C)"
           value={rainfallCounts}
           disabled={attemptSaved || isSubmitting}
           onChange={(e) => {
@@ -438,10 +438,10 @@ export function CgeiNumpyTransferLab() {
           placeholder="3, 2, 3"
           className="mt-1 w-full rounded border border-border bg-white p-2 text-sm text-ink"
         />
-        <label htmlFor="cgei-numpy-transfer-means" className="mt-3 block text-xs font-medium text-ink">Transfer rainfall means by station in millimetres</label>
+        <label htmlFor="cgei-numpy-transfer-means" className="mt-3 block text-xs font-medium text-ink">Transfer mean rainfall in millimetres (A, B, C)</label>
         <input
           id="cgei-numpy-transfer-means"
-          aria-label="Transfer rainfall means by station in millimetres"
+          aria-label="Transfer mean rainfall in millimetres (A, B, C)"
           value={rainfallMeans}
           disabled={attemptSaved || isSubmitting}
           onChange={(e) => {
