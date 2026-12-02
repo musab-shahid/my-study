@@ -25,7 +25,7 @@ The learning vision distinguishes independent practical performance from quiz re
 
 `src/lib/adaptive-practical-recommendations.ts` turns practical signals (and optional delayed/transfer stats) into descriptive next-step suggestions. It never changes due dates, mastery, or readiness.
 
-`src/components/curriculum/CgeiNumpyTransferLab.tsx` renders the `NUMPY_TRANSFER_ACTIVITY` on the same lesson as the source NumPy lab. It records evidence under its own activityId, shows the practical-competence summary after save, and displays the descriptive recommendations. Success remains a transfer observation, not a mastery claim.
+`src/components/curriculum/CgeiNumpyTransferLab.tsx` renders the `NUMPY_TRANSFER_ACTIVITY` on the same lesson as the source NumPy lab under its own activityId. Submission requires a successful run of the current source, checked three-station valid counts and means, and a written interpretation. It records the three responses separately and preserves the immutable source snapshot. The numeric check validates the values the learner enters; it does not inspect the code's method or establish mastery. The activity displays the descriptive practical-competence summary after save.
 
 `src/lib/learner-evidence-summary.ts` produces a `LearnerEvidenceSummary` that reports quiz readiness (when AppData is supplied) and practical signals side-by-side. It never averages them and includes an explicit separation note. This is the narrow first step of the learner model: the two evidence streams stay distinct.
 
@@ -33,7 +33,7 @@ The learning vision distinguishes independent practical performance from quiz re
 
 - `computePracticalDelayedRetention` counts only independent-leaning submissions that occur at least `minDelayDays` after the first event of the same activity.
 - `computePracticalTransferStats` counts independent-leaning submissions on a designated transfer activity that follow an independent-leaning submission on a source activity.
-- `NUMPY_TRANSFER_ACTIVITY` is a stub definition for an unfamiliar NumPy problem that reuses the existing evidence contract and objective. It is not yet wired into the lab UI.
+- `NUMPY_TRANSFER_ACTIVITY` is wired as an unfamiliar three-station rainfall task. Its own response types (`numpy-transfer-valid-counts` and `numpy-transfer-means`) are accepted by evidence schema v3; the existing two-station `rainfall-valid-counts` and `rainfall-means` contract remains unchanged. Schema v1 and v2 events remain replayable.
 
 Both helpers return an explicit note that the counts are not mastery, proficiency, or causal claims. They do not update readiness, the scheduler, or AppData aggregates.
 
@@ -53,7 +53,7 @@ The NumPy lab (`CgeiNumpyLab.tsx`) now shows a read-only practical evidence summ
 | Independent performance | Submission with low assistance | `independentLeaning` flag (descriptive only) |
 | Feedback and correction | Execution outcomes, written responses | Counts of success/error runs and responses |
 | Delayed retrieval | Quiz/review delayed-retention metrics in `efficacy-metrics.ts` | Not yet connected |
-| Transfer | Not implemented | Not claimed |
+| Transfer | Separate unfamiliar rainfall task with checked numerical responses and saved source snapshot | Descriptive transfer observations only; no mastery claim |
 
 ## Next recommended steps (matching the product order)
 
