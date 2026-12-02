@@ -210,7 +210,7 @@ describe('service worker explicit track offline packs', () => {
     activate!({ waitUntil: (promise: Promise<unknown>) => lifetime.push(promise) });
     await Promise.all(lifetime);
 
-    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl), false);
+    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl) ?? false, false);
     assert.equal(stores.get('examprep-v3')?.get(appAssetUrl), shellAsset);
     assert.equal(stores.has(savedPack), true);
   });
