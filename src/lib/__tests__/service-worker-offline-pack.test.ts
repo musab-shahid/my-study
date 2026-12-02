@@ -114,13 +114,13 @@ describe('service worker explicit track offline packs', () => {
     assert.equal(replies.length, 1);
     const reply = replies[0] as { ok: boolean; cacheName: string; cachedCount: number };
     assert.equal(reply.ok, true);
-    assert.match(reply.cacheName, /^my-study-offline-pack-examprep-v3-fpsc-/);
+    assert.match(reply.cacheName, /^my-study-offline-pack-examprep-v4-fpsc-/);
     assert.equal(reply.cachedCount, 2);
     assert.equal(stores.get(reply.cacheName)?.size, 2);
   });
 
   it('rolls back a failed new pack without deleting the previous complete pack', async () => {
-    const oldName = 'my-study-offline-pack-examprep-v3-fpsc-100';
+    const oldName = 'my-study-offline-pack-examprep-v4-fpsc-100';
     const oldResponse = response();
     const { handlers, stores } = createHarness(async (url) => (
       url.endsWith('broken.js') ? response(false) : response()
@@ -140,7 +140,7 @@ describe('service worker explicit track offline packs', () => {
     assert.equal((replies[0] as { ok: boolean }).ok, false);
     assert.equal(stores.has(oldName), true);
     assert.equal(stores.get(oldName)?.get('https://app.test/assets/old-complete-pack.js'), oldResponse);
-    assert.equal([...stores.keys()].filter((name) => name.startsWith('my-study-offline-pack-examprep-v3-fpsc-')).length, 1);
+    assert.equal([...stores.keys()].filter((name) => name.startsWith('my-study-offline-pack-examprep-v4-fpsc-')).length, 1);
   });
 
   it('rejects foreign-origin and non-asset URLs without fetching or caching them', async () => {
@@ -169,6 +169,7 @@ describe('service worker explicit track offline packs', () => {
       'examprep-v2': {},
       'examprep-v2-pack-fpsc-10': {},
       'examprep-v3': {},
+      'examprep-v4': {},
       'my-study-offline-pack-examprep-v3-fpsc-20': {},
     });
     const activate = handlers.get('activate');
@@ -178,14 +179,14 @@ describe('service worker explicit track offline packs', () => {
     await Promise.all(lifetime);
 
     assert.deepEqual([...stores.keys()].sort(), [
-      'examprep-v3',
+      'examprep-v4',
       'my-study-offline-pack-examprep-v3-fpsc-20',
     ]);
   });
 
   it('preserves explicitly saved packs from the previous build during activation', async () => {
     const oldPack = 'my-study-offline-pack-examprep-a1b2c3d4-fpsc-10';
-    const newShell = 'examprep-v3';
+    const newShell = 'examprep-v4';
     const { handlers, stores } = createHarness(async () => response(), {
       'examprep-a1b2c3d4': {},
       [oldPack]: { 'https://app.test/assets/old-build.js': response() },
@@ -220,7 +221,7 @@ describe('service worker explicit track offline packs', () => {
     const { handlers } = createHarness(
       async () => { throw new Error('offline'); },
       {
-        'my-study-offline-pack-examprep-v3-fpsc-20': {
+        'my-study-offline-pack-examprep-v4-fpsc-20': {
           'https://app.test/assets/fpsc-topics.js': packedAsset,
         },
       },

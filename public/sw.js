@@ -1,4 +1,6 @@
-const CACHE = 'examprep-v3';
+// v4: discards any runtime-file responses cached while a bad SPA fallback
+// served HTML with a 200 status for /python-lab/ requests.
+const CACHE = 'examprep-v4';
 const PACK_CACHE_ROOT_PREFIX = 'my-study-offline-pack-';
 const PACK_CACHE_PREFIX = `${PACK_CACHE_ROOT_PREFIX}${CACHE}-`;
 const PRECACHE = [

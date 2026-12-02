@@ -513,14 +513,21 @@ export function CgeiNumpyLab() {
       setStdout('');
       setStderr(message);
       setErrorDetails(error instanceof PythonLabRunnerError && error.traceback ? error.traceback : '');
+      // Worker/runtime load failures are app infrastructure problems, not
+      // learner mistakes: they show an error but never record execution
+      // evidence, so a runtime outage cannot look like failed learning.
+      const infrastructureFailure = error instanceof PythonLabRunnerError
+        && (error.code === 'WORKER_FAILED' || error.code === 'PROTOCOL_ERROR' || error.code === 'DISPOSED');
       setStatus('error');
-      recordExecutionEvent({
-        kind: 'code_executed',
-        sourceSha256: await sha256Text(runSource),
-        outcome: error instanceof PythonLabRunnerError && error.code === 'TIMEOUT' ? 'timeout' : 'error',
-        durationMs: Date.now() - runStartedAt,
-        runtimeVersion: 'bundled Pyodide worker; exact runtime version not exposed',
-      });
+      if (!infrastructureFailure) {
+        recordExecutionEvent({
+          kind: 'code_executed',
+          sourceSha256: await sha256Text(runSource),
+          outcome: error instanceof PythonLabRunnerError && error.code === 'TIMEOUT' ? 'timeout' : 'error',
+          durationMs: Date.now() - runStartedAt,
+          runtimeVersion: 'bundled Pyodide worker; exact runtime version not exposed',
+        });
+      }
       runnerRef.current?.dispose();
       runnerRef.current = null;
     }
