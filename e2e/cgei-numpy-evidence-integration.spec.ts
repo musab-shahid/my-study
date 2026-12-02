@@ -123,8 +123,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
       'broadcasting-diagnosis',
       'missingness-rationale',
       'rainfall-interpretation',
-      'rainfall-means',
-      'rainfall-valid-counts',
+      'numpy-transfer-means',
+      'numpy-transfer-valid-counts',
       'reproducibility-rationale',
       'shape-axis-rationale',
     ]);
@@ -139,7 +139,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(submissions[0].sourceSnapshot).toBe(submittedSource);
     expect(submissions[0].responseEventIds).toHaveLength(7);
     expect(attemptEvents.every((event) => event.activityVersion === 2)).toBe(true);
-    expect(attemptEvents.every((event) => event.schemaVersion === 2)).toBe(true);
+    expect(attemptEvents.every((event) => event.schemaVersion === 3)).toBe(true);
     expect(submissions[0]).not.toHaveProperty('score');
     expect(submissions[0]).not.toHaveProperty('mastery');
 
@@ -258,8 +258,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
       'rainfall-means',
       'rainfall-valid-counts',
     ]);
-    expect(responses.find((event) => event.responseType === 'rainfall-valid-counts')?.value).toEqual([3, 2, 3]);
-    expect(responses.find((event) => event.responseType === 'rainfall-means')?.value).toEqual([8.33, 5, 6.33]);
+    expect(responses.find((event) => event.responseType === 'numpy-transfer-valid-counts')?.value).toEqual([3, 2, 3]);
+    expect(responses.find((event) => event.responseType === 'numpy-transfer-means')?.value).toEqual([8.33, 5, 6.33]);
     const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
     expect(submissions).toHaveLength(1);
     expect(submissions[0].responseEventIds).toHaveLength(3);
