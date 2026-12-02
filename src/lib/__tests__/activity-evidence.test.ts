@@ -48,6 +48,13 @@ describe('CGEI activity evidence contract', () => {
   it('validates a versioned evidence envelope with activity, assessment and objective provenance', () => {
     const event = makeEvent(0, 'activity_started');
     assert.deepEqual(validateActivityEvidenceEvent(event), { valid: true });
+    const legacyStart = { ...event, schemaVersion: 1 };
+    assert.deepEqual(validateActivityEvidenceEvent(legacyStart), { valid: true });
+    const legacyNewResponse = {
+      ...makeEvent(1, 'response_submitted', { responseType: 'shape-axis-rationale', value: 'Axis 0 indexes time.' }),
+      schemaVersion: 1,
+    };
+    assert.equal(validateActivityEvidenceEvent(legacyNewResponse).valid, false);
     assert.deepEqual(validateActivityEvidenceEvent({
       ...event,
       objectiveIds: [],
@@ -91,13 +98,29 @@ describe('CGEI activity evidence contract', () => {
         responseType: 'rainfall-interpretation',
         value: 'Each station uses its own valid-month count as the denominator.',
       }),
-      makeEvent(8, 'activity_submitted', {
+      makeEvent(8, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time; latitude and longitude remain.',
+      }),
+      makeEvent(9, 'response_submitted', {
+        responseType: 'missingness-rationale',
+        value: 'Exclude NaN and the fill value; each mean uses its valid count.',
+      }),
+      makeEvent(10, 'response_submitted', {
+        responseType: 'reproducibility-rationale',
+        value: 'The same seed reproduces the same generator sequence.',
+      }),
+      makeEvent(11, 'activity_submitted', {
         sourceSnapshot: 'import numpy as np\nprint(np.nanmean([12, 4]))',
         sourceSha256: 'b'.repeat(64),
         responseEventIds: [
+          createActivityEvidenceEventId(context.attemptId, 4),
           createActivityEvidenceEventId(context.attemptId, 5),
           createActivityEvidenceEventId(context.attemptId, 6),
           createActivityEvidenceEventId(context.attemptId, 7),
+          createActivityEvidenceEventId(context.attemptId, 8),
+          createActivityEvidenceEventId(context.attemptId, 9),
+          createActivityEvidenceEventId(context.attemptId, 10),
         ],
         assistance: { hintsRevealed: 1, codeRuns: 1 },
       }),
@@ -187,6 +210,66 @@ describe('CGEI activity evidence contract', () => {
 
     assert.throws(
       () => replayActivityAttempt([makeEvent(0, 'activity_started'), counts, submitted], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
+  it('replays monotonic activity-version upgrades while preserving prior event provenance', () => {
+    const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 1 };
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time.',
+      }),
+      schemaVersion: 2,
+      activityVersion: 2,
+    };
+    const submitted = {
+      ...makeEvent(2, 'activity_submitted', {
+        sourceSnapshot: 'print("version two")',
+        sourceSha256: 'c'.repeat(64),
+        responseEventIds: [response.id],
+        assistance: { hintsRevealed: 0, codeRuns: 1 },
+      }),
+      schemaVersion: 2,
+      activityVersion: 2,
+    };
+    const replay = replayActivityAttempt([started, response, submitted], context.attemptId);
+    assert.equal(replay.schemaVersion, 2);
+    assert.equal(replay.activityVersion, 2);
+    assert.deepEqual(replay.events.map((event) => event.activityVersion), [1, 2, 2]);
+  });
+
+  it('rejects an evidence-schema downgrade within an attempt', () => {
+    const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 2, activityVersion: 2 };
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'broadcasting-diagnosis',
+        value: 'The trailing dimensions are incompatible.',
+      }),
+      schemaVersion: 1,
+      activityVersion: 2,
+    };
+    assert.throws(
+      () => replayActivityAttempt([started, response], context.attemptId),
+      (error: unknown) => error instanceof ActivityEvidencePersistenceError
+        && error.category === 'batch_conflict',
+    );
+  });
+
+  it('rejects an activity-version downgrade within an attempt', () => {
+    const started = { ...makeEvent(0, 'activity_started'), schemaVersion: 2, activityVersion: 2 };
+    const response = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'shape-axis-rationale',
+        value: 'Axis 0 indexes time.',
+      }),
+      schemaVersion: 2,
+      activityVersion: 1,
+    };
+    assert.throws(
+      () => replayActivityAttempt([started, response], context.attemptId),
       (error: unknown) => error instanceof ActivityEvidencePersistenceError
         && error.category === 'batch_conflict',
     );

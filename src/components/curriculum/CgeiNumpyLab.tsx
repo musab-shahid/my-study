@@ -23,7 +23,7 @@ const NUMPY_ASSESSMENT_ID = 'cgei-ds-assess-52-arrays';
 const NUMPY_OBJECTIVE_IDS = ['cgei-ds-o-52-arrays'];
 const NUMPY_ATTEMPT_META_KEY = 'my-study-cgei-numpy-attempt-v1';
 const NUMPY_RESPONSE_DRAFT_KEY = 'my-study-cgei-numpy-response-draft-v1';
-const NUMPY_ACTIVITY_VERSION = 1;
+const NUMPY_ACTIVITY_VERSION = 2;
 
 type NumpyAttemptMeta = { attemptId: string; sessionId: string; submitted: boolean };
 type NumpyResponseDraft = {
@@ -31,6 +31,9 @@ type NumpyResponseDraft = {
   prediction: string;
   revealedHint: number;
   diagnosis: string;
+  shapeAxisRationale: string;
+  missingnessRationale: string;
+  reproducibilityRationale: string;
   rainfallCounts: string;
   rainfallMeans: string;
   rainfallInterpretation: string;
@@ -113,8 +116,13 @@ export function CgeiNumpyLab() {
   const [conflictSource, setConflictSource] = useState<string | null>(null);
   const [prediction, setPrediction] = useState('');
   const [predictionFeedback, setPredictionFeedback] = useState('');
+  const [predictionEvidenceSaved, setPredictionEvidenceSaved] = useState(false);
+  const [hasExecuted, setHasExecuted] = useState(false);
   const [revealedHint, setRevealedHint] = useState(0);
   const [diagnosis, setDiagnosis] = useState('');
+  const [shapeAxisRationale, setShapeAxisRationale] = useState('');
+  const [missingnessRationale, setMissingnessRationale] = useState('');
+  const [reproducibilityRationale, setReproducibilityRationale] = useState('');
   const [rainfallCounts, setRainfallCounts] = useState('');
   const [rainfallMeans, setRainfallMeans] = useState('');
   const [rainfallInterpretation, setRainfallInterpretation] = useState('');
@@ -128,6 +136,8 @@ export function CgeiNumpyLab() {
   const evidenceQueueRef = useRef<Promise<void>>(Promise.resolve());
   const submissionInFlightRef = useRef(false);
   const codeRunCountRef = useRef(0);
+  const lastExecutedSourceHashRef = useRef<string | null>(null);
+  const predictionRef = useRef('');
   const hintCountRef = useRef(0);
   const revisionRef = useRef(0);
   const sourceRef = useRef(STARTER_CODE);
@@ -170,6 +180,16 @@ export function CgeiNumpyLab() {
       sequenceRef.current = sequence + 1;
     });
 
+  const recordExecutionEvent = (event: Extract<NewActivityEvidenceEvent, { kind: 'code_executed' }>) => {
+    void recordEvent(event).then(async () => {
+      lastExecutedSourceHashRef.current = event.sourceSha256;
+      codeRunCountRef.current += 1;
+      setHasExecuted(await sha256Text(sourceRef.current) === event.sourceSha256);
+    }).catch((error: unknown) => {
+      setEvidenceError(error instanceof Error ? error.message : 'Code execution provenance could not be saved.');
+    });
+  };
+
   const persistResponseDraft = (patch: Partial<Omit<NumpyResponseDraft, 'attemptId'>>) => {
     const attempt = attemptRef.current;
     if (!attempt) return;
@@ -178,6 +198,9 @@ export function CgeiNumpyLab() {
       prediction,
       revealedHint,
       diagnosis,
+      shapeAxisRationale,
+      missingnessRationale,
+      reproducibilityRationale,
       rainfallCounts,
       rainfallMeans,
       rainfallInterpretation,
@@ -194,10 +217,13 @@ export function CgeiNumpyLab() {
     if (!evidenceReady || attemptSaved || submissionInFlightRef.current || !attemptRef.current) return;
     const counts = rainfallCounts.split(/[,\\s]+/).filter(Boolean).map(Number);
     const means = rainfallMeans.split(/[,\\s]+/).filter(Boolean).map(Number);
-    if (!diagnosis.trim() || counts.length !== 2 || counts.some((value) => !Number.isSafeInteger(value) || value < 0)
+    if (!prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'
+        || !predictionEvidenceSaved || !hasExecuted
+        || !diagnosis.trim() || counts.length !== 2 || counts.some((value) => !Number.isSafeInteger(value) || value < 0)
         || means.length !== 2 || means.some((value) => !Number.isFinite(value))
-        || !rainfallInterpretation.trim() || !source.trim()) {
-      setEvidenceError('Complete all four written response fields and keep a non-empty code draft before saving the attempt.');
+        || !rainfallInterpretation.trim() || !shapeAxisRationale.trim()
+        || !missingnessRationale.trim() || !reproducibilityRationale.trim() || !source.trim()) {
+      setEvidenceError('Check a non-empty shape prediction, run the current code draft, and complete all seven written responses before saving the attempt.');
       return;
     }
     submissionInFlightRef.current = true;
@@ -209,6 +235,9 @@ export function CgeiNumpyLab() {
           { responseType: 'rainfall-valid-counts', value: counts },
           { responseType: 'rainfall-means', value: means },
           { responseType: 'rainfall-interpretation', value: rainfallInterpretation.trim() },
+          { responseType: 'shape-axis-rationale', value: shapeAxisRationale.trim() },
+          { responseType: 'missingness-rationale', value: missingnessRationale.trim() },
+          { responseType: 'reproducibility-rationale', value: reproducibilityRationale.trim() },
         ];
         const firstSequence = sequenceRef.current;
         const responseEvents = responseValues.map((response, index) => ({
@@ -218,12 +247,16 @@ export function CgeiNumpyLab() {
           value: response.value,
         }));
         const sourceSnapshot = source;
+        const sourceSha256 = await sha256Text(sourceSnapshot);
+        if (lastExecutedSourceHashRef.current !== sourceSha256) {
+          throw new Error('Run the current code draft before saving the practical attempt.');
+        }
         const submissionSequence = firstSequence + responseEvents.length;
         const submission = {
           ...makeEnvelope(submissionSequence),
           kind: 'activity_submitted' as const,
           sourceSnapshot,
-          sourceSha256: await sha256Text(sourceSnapshot),
+          sourceSha256,
           responseEventIds: responseEvents.map((event) => event.id),
           assistance: {
             hintsRevealed: hintCountRef.current,
@@ -280,7 +313,11 @@ export function CgeiNumpyLab() {
         if (!active) return;
         sequenceRef.current = events.length ? Math.max(...events.map((event) => event.sequence)) + 1 : 0;
         hintCountRef.current = events.filter((event) => event.kind === 'hint_revealed').length;
-        codeRunCountRef.current = events.filter((event) => event.kind === 'code_executed').length;
+        const savedCodeRuns = events.filter((event) => event.kind === 'code_executed');
+        codeRunCountRef.current = savedCodeRuns.length;
+        const latestCodeRun = [...savedCodeRuns].reverse()[0];
+        lastExecutedSourceHashRef.current = latestCodeRun?.sourceSha256 ?? null;
+        setHasExecuted(false);
         setAttemptSaved(events.some((event) => event.kind === 'activity_submitted'));
         if (events.length === 0) {
           const started: ActivityEvidenceEvent = {
@@ -301,12 +338,15 @@ export function CgeiNumpyLab() {
             sequenceRef.current = 1;
           });
         }
+        let restoredPrediction = '';
         try {
           const rawDraft = localStorage.getItem(NUMPY_RESPONSE_DRAFT_KEY);
           if (rawDraft) {
             const draft = JSON.parse(rawDraft) as Partial<NumpyResponseDraft>;
             if (draft.attemptId === meta.attemptId) {
               if (typeof draft.prediction === 'string') {
+                restoredPrediction = draft.prediction;
+                predictionRef.current = draft.prediction;
                 setPrediction(draft.prediction);
                 if (draft.prediction.replace(/[()\\s]/g, '') === '2,2,3') {
                   setPredictionFeedback('Correct: (time, latitude, longitude) = (2, 2, 3).');
@@ -314,6 +354,9 @@ export function CgeiNumpyLab() {
               }
               if (typeof draft.revealedHint === 'number') setRevealedHint(Math.max(0, Math.min(2, draft.revealedHint)));
               if (typeof draft.diagnosis === 'string') setDiagnosis(draft.diagnosis);
+              if (typeof draft.shapeAxisRationale === 'string') setShapeAxisRationale(draft.shapeAxisRationale);
+              if (typeof draft.missingnessRationale === 'string') setMissingnessRationale(draft.missingnessRationale);
+              if (typeof draft.reproducibilityRationale === 'string') setReproducibilityRationale(draft.reproducibilityRationale);
               if (typeof draft.rainfallCounts === 'string') setRainfallCounts(draft.rainfallCounts);
               if (typeof draft.rainfallMeans === 'string') setRainfallMeans(draft.rainfallMeans);
               if (typeof draft.rainfallInterpretation === 'string') setRainfallInterpretation(draft.rainfallInterpretation);
@@ -322,6 +365,10 @@ export function CgeiNumpyLab() {
         } catch {
           setEvidenceError('A saved written-response draft could not be read. The append-only attempt history is preserved.');
         }
+        const latestPrediction = [...events].reverse().find(
+          (event): event is Extract<ActivityEvidenceEvent, { kind: 'prediction_submitted' }> => event.kind === 'prediction_submitted',
+        );
+        setPredictionEvidenceSaved(Boolean(latestPrediction && latestPrediction.response === restoredPrediction));
         setEvidenceReady(true);
       } catch (error) {
         if (active) setEvidenceError(error instanceof Error ? error.message : 'Practical evidence storage is unavailable.');
@@ -337,6 +384,9 @@ export function CgeiNumpyLab() {
       prediction,
       revealedHint,
       diagnosis,
+      shapeAxisRationale,
+      missingnessRationale,
+      reproducibilityRationale,
       rainfallCounts,
       rainfallMeans,
       rainfallInterpretation,
@@ -346,7 +396,18 @@ export function CgeiNumpyLab() {
     } catch {
       setEvidenceError('Your written-response draft could not be saved in this browser.');
     }
-  }, [evidenceReady, prediction, revealedHint, diagnosis, rainfallCounts, rainfallMeans, rainfallInterpretation]);
+  }, [evidenceReady, prediction, revealedHint, diagnosis, shapeAxisRationale, missingnessRationale, reproducibilityRationale, rainfallCounts, rainfallMeans, rainfallInterpretation]);
+
+  useEffect(() => {
+    if (!evidenceReady || !draftReady) return;
+    let active = true;
+    void sha256Text(source).then((sourceHash) => {
+      if (active) setHasExecuted(lastExecutedSourceHashRef.current === sourceHash);
+    }).catch(() => {
+      if (active) setHasExecuted(false);
+    });
+    return () => { active = false; };
+  }, [evidenceReady, draftReady, source]);
 
   useEffect(() => {
     let active = true;
@@ -439,8 +500,7 @@ export function CgeiNumpyLab() {
       setStdout(result.stdout || (result.result ? String(result.result) : '(No output)'));
       setStderr(result.stderr);
       setStatus('complete');
-      codeRunCountRef.current += 1;
-      void recordEvent({
+      recordExecutionEvent({
         kind: 'code_executed',
         sourceSha256: await sha256Text(runSource),
         outcome: 'success',
@@ -454,8 +514,7 @@ export function CgeiNumpyLab() {
       setStderr(message);
       setErrorDetails(error instanceof PythonLabRunnerError && error.traceback ? error.traceback : '');
       setStatus('error');
-      codeRunCountRef.current += 1;
-      void recordEvent({
+      recordExecutionEvent({
         kind: 'code_executed',
         sourceSha256: await sha256Text(runSource),
         outcome: error instanceof PythonLabRunnerError && error.code === 'TIMEOUT' ? 'timeout' : 'error',
@@ -523,7 +582,11 @@ export function CgeiNumpyLab() {
   };
 
   const checkPrediction = () => {
-    void recordEvent({ kind: 'prediction_submitted', response: prediction.trim() || '(blank)' });
+    setPredictionEvidenceSaved(false);
+    const submittedPrediction = prediction.trim() || '(blank)';
+    void recordEvent({ kind: 'prediction_submitted', response: submittedPrediction })
+      .then(() => setPredictionEvidenceSaved(predictionRef.current.trim() === submittedPrediction))
+      .catch((error: unknown) => setEvidenceError(error instanceof Error ? error.message : 'Prediction evidence could not be saved.'));
     persistResponseDraft({ prediction });
     const normalizedShape = prediction.replace(/[()\s]/g, '');
     setPredictionFeedback(normalizedShape === '2,2,3'
@@ -574,7 +637,7 @@ export function CgeiNumpyLab() {
           id="cgei-numpy-predicted-shape"
           aria-label="Predicted temperature shape"
           value={prediction}
-          onChange={(event) => { setPrediction(event.target.value); setPredictionFeedback(''); persistResponseDraft({ prediction: event.target.value }); }}
+          onChange={(event) => { predictionRef.current = event.target.value; setPrediction(event.target.value); setPredictionFeedback(''); setPredictionEvidenceSaved(false); persistResponseDraft({ prediction: event.target.value }); }}
           placeholder="e.g. (2, 2, 3)"
           className="mt-1 w-full rounded border border-border bg-white px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         />
@@ -618,7 +681,7 @@ export function CgeiNumpyLab() {
       />
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" onClick={run} disabled={!evidenceReady || attemptSaved || status === 'running' || !source.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'}>
+        <Button type="button" onClick={run} disabled={!evidenceReady || !predictionEvidenceSaved || attemptSaved || status === 'running' || !source.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'}>
           <Play className="mr-2 h-4 w-4" /> Run code
         </Button>
         {status === 'running' ? (
@@ -683,6 +746,44 @@ export function CgeiNumpyLab() {
         />
       </section>
 
+      <section className="mt-3 rounded-lg border border-border bg-white p-3" aria-labelledby="cgei-numpy-reasoning-title">
+        <h3 id="cgei-numpy-reasoning-title" className="text-sm font-semibold text-ink">Explain your scientific checks</h3>
+        <p className="mt-1 text-sm text-muted">These short explanations preserve the reasoning behind your code and results. They are recorded as written evidence, not automatically graded.</p>
+        <label htmlFor="cgei-numpy-shape-axis-rationale" className="mt-3 block text-sm font-medium text-ink">Shape and time-axis reasoning</label>
+        <textarea
+          id="cgei-numpy-shape-axis-rationale"
+          aria-label="Shape and time-axis reasoning"
+          disabled={attemptSaved}
+          value={shapeAxisRationale}
+          onChange={(event) => { setShapeAxisRationale(event.target.value); persistResponseDraft({ shapeAxisRationale: event.target.value }); }}
+          placeholder="Name the time, latitude and longitude axes; explain why axis 0 is time."
+          rows={2}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <label htmlFor="cgei-numpy-missingness-rationale" className="mt-3 block text-sm font-medium text-ink">Missing-value and denominator reasoning</label>
+        <textarea
+          id="cgei-numpy-missingness-rationale"
+          aria-label="Missing-value and denominator reasoning"
+          disabled={attemptSaved}
+          value={missingnessRationale}
+          onChange={(event) => { setMissingnessRationale(event.target.value); persistResponseDraft({ missingnessRationale: event.target.value }); }}
+          placeholder="Explain why NaN and -9999 are excluded, why zero rainfall is valid, and how each valid count determines its mean denominator."
+          rows={3}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+        <label htmlFor="cgei-numpy-reproducibility-rationale" className="mt-3 block text-sm font-medium text-ink">Seeded reproducibility reasoning</label>
+        <textarea
+          id="cgei-numpy-reproducibility-rationale"
+          aria-label="Seeded reproducibility reasoning"
+          disabled={attemptSaved}
+          value={reproducibilityRationale}
+          onChange={(event) => { setReproducibilityRationale(event.target.value); persistResponseDraft({ reproducibilityRationale: event.target.value }); }}
+          placeholder="Explain what the same seed demonstrates and why it does not establish scientific validity."
+          rows={2}
+          className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        />
+      </section>
+
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-transfer-title">
         <h3 id="cgei-numpy-transfer-title" className="text-sm font-semibold text-ink">Independent transfer: rainfall</h3>
         <p className="mt-1 text-sm text-muted">Apply the same scientific reasoning to monthly rainfall at two stations. This task has a different shape and missingness pattern from the worked example. First write and run your own NumPy solution in the editor above; then use these fields to check your numerical results.</p>
@@ -726,8 +827,8 @@ export function CgeiNumpyLab() {
 
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-evidence-title">
         <h3 id="cgei-numpy-evidence-title" className="text-sm font-semibold text-ink">Save your practical attempt</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and four written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
-        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId} className="mt-3">
+        <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and seven written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
+        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId || !prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).' || !predictionEvidenceSaved || !hasExecuted} className="mt-3">
           {attemptSaved ? 'Practical attempt saved' : 'Save practical attempt'}
         </Button>
         <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">{!evidenceReady ? 'Preparing local attempt evidence…' : attemptSaved ? 'Attempt saved on this device.' : evidenceError || 'Attempt is not yet submitted.'}</p>

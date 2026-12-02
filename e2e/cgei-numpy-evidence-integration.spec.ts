@@ -67,6 +67,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
+    const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
+    await expect(saveAttempt).toBeDisabled();
     const prediction = page.getByLabel('Predicted temperature shape');
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
@@ -76,10 +78,23 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Python code editor').fill('print("evidence run")');
     await page.getByRole('button', { name: 'Run code', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Python output' })).toContainText('evidence run', { timeout: 60_000 });
+    await expect(saveAttempt).toBeEnabled();
+    await prediction.fill('(2, 3, 2)');
+    await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
+    await expect(saveAttempt).toBeDisabled();
+    await prediction.fill('(2, 2, 3)');
+    await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
+    await expect(saveAttempt).toBeEnabled();
 
     const diagnosis = 'The trailing dimensions 3 and 4 differ and neither is 1.';
+    const shapeAxisRationale = 'The first axis indexes time, so axis 0 is the time dimension; latitude and longitude remain.';
+    const missingnessRationale = 'NaN and -9999 are invalid; zero rainfall is valid. Each cell mean divides by its own valid count.';
+    const reproducibilityRationale = 'The same seed restarts the same pseudo-random sequence for this generator/runtime; it does not prove scientific validity.';
     const interpretation = 'The means use only valid months; the short record may not represent long-term climate.';
     await page.getByLabel('Explain why the arrays cannot broadcast').fill(diagnosis);
+    await page.getByLabel('Shape and time-axis reasoning').fill(shapeAxisRationale);
+    await page.getByLabel('Missing-value and denominator reasoning').fill(missingnessRationale);
+    await page.getByLabel('Seeded reproducibility reasoning').fill(reproducibilityRationale);
     await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
@@ -106,17 +121,25 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     const responses = attemptEvents.filter((event) => event.kind === 'response_submitted');
     expect(responses.map((event) => event.responseType).sort()).toEqual([
       'broadcasting-diagnosis',
+      'missingness-rationale',
       'rainfall-interpretation',
       'rainfall-means',
       'rainfall-valid-counts',
+      'reproducibility-rationale',
+      'shape-axis-rationale',
     ]);
     expect(responses.find((event) => event.responseType === 'broadcasting-diagnosis')?.value).toBe(diagnosis);
     expect(responses.find((event) => event.responseType === 'rainfall-interpretation')?.value).toBe(interpretation);
+    expect(responses.find((event) => event.responseType === 'shape-axis-rationale')?.value).toBe(shapeAxisRationale);
+    expect(responses.find((event) => event.responseType === 'missingness-rationale')?.value).toBe(missingnessRationale);
+    expect(responses.find((event) => event.responseType === 'reproducibility-rationale')?.value).toBe(reproducibilityRationale);
 
     const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
     expect(submissions).toHaveLength(1);
     expect(submissions[0].sourceSnapshot).toBe(submittedSource);
-    expect(submissions[0].responseEventIds).toHaveLength(4);
+    expect(submissions[0].responseEventIds).toHaveLength(7);
+    expect(attemptEvents.every((event) => event.activityVersion === 2)).toBe(true);
+    expect(attemptEvents.every((event) => event.schemaVersion === 2)).toBe(true);
     expect(submissions[0]).not.toHaveProperty('score');
     expect(submissions[0]).not.toHaveProperty('mastery');
 
@@ -125,6 +148,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect(page.getByRole('heading', { name: 'NumPy field lab', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByLabel('Predicted temperature shape')).toHaveValue('(2, 2, 3)');
     await expect(page.getByLabel('Explain why the arrays cannot broadcast')).toHaveValue(diagnosis);
+    await expect(page.getByLabel('Shape and time-axis reasoning')).toHaveValue(shapeAxisRationale);
+    await expect(page.getByLabel('Missing-value and denominator reasoning')).toHaveValue(missingnessRationale);
+    await expect(page.getByLabel('Seeded reproducibility reasoning')).toHaveValue(reproducibilityRationale);
     await expect(page.getByLabel('Rainfall valid counts by station')).toHaveValue('2, 3');
     await expect(page.getByLabel('Rainfall means by station in millimetres')).toHaveValue('8, 8.33');
     await expect(page.getByLabel('Rainfall interpretation and limitation')).toHaveValue(interpretation);
@@ -140,6 +166,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Predicted temperature shape').fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await page.getByLabel('Explain why the arrays cannot broadcast').fill('Trailing dimensions 3 and 4 are incompatible.');
+    await page.getByLabel('Shape and time-axis reasoning').fill('Axis 0 indexes time.');
+    await page.getByLabel('Missing-value and denominator reasoning').fill('Exclude NaN and the documented fill value; use valid counts.');
+    await page.getByLabel('Seeded reproducibility reasoning').fill('The same seed reproduces this generator sequence.');
     await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill('The short record may not represent long-term climate.');
@@ -147,10 +176,13 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect(page.getByRole('heading', { name: 'NumPy field lab', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByLabel('Predicted temperature shape')).toHaveValue('(2, 2, 3)');
     await expect(page.getByLabel('Explain why the arrays cannot broadcast')).toHaveValue('Trailing dimensions 3 and 4 are incompatible.');
+    await expect(page.getByLabel('Shape and time-axis reasoning')).toHaveValue('Axis 0 indexes time.');
+    await expect(page.getByLabel('Missing-value and denominator reasoning')).toHaveValue('Exclude NaN and the documented fill value; use valid counts.');
+    await expect(page.getByLabel('Seeded reproducibility reasoning')).toHaveValue('The same seed reproduces this generator sequence.');
     await expect(page.getByLabel('Rainfall valid counts by station')).toHaveValue('2, 3');
     await expect(page.getByLabel('Rainfall means by station in millimetres')).toHaveValue('8, 8.33');
     await expect(page.getByLabel('Rainfall interpretation and limitation')).toHaveValue('The short record may not represent long-term climate.');
-    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeDisabled();
     const events = await readAttemptEvents(page);
     expect(events.filter((event) => event.kind === 'activity_submitted')).toHaveLength(0);
   });
