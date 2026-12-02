@@ -43,10 +43,14 @@ async function main() {
       durationMs: 40,
       runtimeVersion: 'smoke',
     }),
-    event('src1', 'cgei-ds-a-52-numpy', 2, 'activity_submitted', 2000, {
+    event('src1', 'cgei-ds-a-52-numpy', 2, 'response_submitted', 1500, {
+      responseType: 'missingness-rationale',
+      value: 'used a mask for missing values',
+    }),
+    event('src1', 'cgei-ds-a-52-numpy', 3, 'activity_submitted', 2000, {
       sourceSnapshot: 'print(1)',
       sourceSha256: 'a'.repeat(64),
-      responseEventIds: [],
+      responseEventIds: [createActivityEvidenceEventId('src1', 2)],
       assistance: { hintsRevealed: 0, codeRuns: 1 },
     }),
   ];
@@ -58,10 +62,14 @@ async function main() {
       durationMs: 40,
       runtimeVersion: 'smoke',
     }),
-    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2, 'activity_submitted', 3 * day + 2000, {
+    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2, 'response_submitted', 3 * day + 1500, {
+      responseType: 'missingness-rationale',
+      value: 'used a mask for missing values',
+    }),
+    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 3, 'activity_submitted', 3 * day + 2000, {
       sourceSnapshot: 'print(2)',
       sourceSha256: 'b'.repeat(64),
-      responseEventIds: [],
+      responseEventIds: [createActivityEvidenceEventId('xfer1', 2)],
       assistance: { hintsRevealed: 0, codeRuns: 1 },
     }),
   ];
