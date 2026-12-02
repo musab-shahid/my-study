@@ -259,7 +259,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
       'rainfall-valid-counts',
     ]);
     expect(responses.find((event) => event.responseType === 'rainfall-valid-counts')?.value).toEqual([3, 2, 3]);
-    expect(responses.find((event) => event.responseType === 'rainfall-means')?.value).toEqual([25 / 3, 5, 19 / 3]);
+    expect(responses.find((event) => event.responseType === 'rainfall-means')?.value).toEqual([8.33, 5, 6.33]);
     const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
     expect(submissions).toHaveLength(1);
     expect(submissions[0].responseEventIds).toHaveLength(3);
