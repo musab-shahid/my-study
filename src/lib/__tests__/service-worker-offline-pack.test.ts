@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-type ResponseLike = { ok: boolean; clone: () => ResponseLike };
+type ResponseLike = { ok: boolean; headers: { get: (name: string) => string | null }; clone: () => ResponseLike };
 type SwHandler = (event: {
   data?: unknown;
   ports?: Array<{ postMessage: (value: unknown) => void }>;
@@ -73,8 +73,12 @@ function createHarness(
   return { handlers, stores, caches };
 }
 
-function response(ok = true): ResponseLike {
-  const value: ResponseLike = { ok, clone: () => value };
+function response(ok = true, contentType = 'application/javascript'): ResponseLike {
+  const value: ResponseLike = {
+    ok,
+    headers: { get: (name) => name.toLowerCase() === 'content-type' ? contentType : null },
+    clone: () => value,
+  };
   return value;
 }
 
@@ -270,6 +274,25 @@ describe('service worker explicit track offline packs', () => {
 
     assert.equal(await responsePromise, packedAsset);
     await Promise.all(lifetime);
+  });
+
+  it('does not cache an HTML SPA fallback returned for a Python runtime URL', async () => {
+    const runtimeUrl = 'https://app.test/python-lab/pyodide/314.0.8/pyodide.mjs';
+    const htmlFallback = response(true, 'text/html; charset=utf-8');
+    const { handlers, stores } = createHarness(async () => htmlFallback);
+    const fetchHandler = handlers.get('fetch');
+    assert.ok(fetchHandler);
+    const lifetime: Promise<unknown>[] = [];
+    let responsePromise: Promise<ResponseLike> | undefined;
+    fetchHandler!({
+      request: { method: 'GET', url: runtimeUrl, mode: 'cors' },
+      respondWith: (promise: Promise<ResponseLike>) => { responsePromise = promise; },
+      waitUntil: (promise: Promise<unknown>) => lifetime.push(promise),
+    });
+
+    assert.equal(await responsePromise, htmlFallback);
+    await Promise.all(lifetime);
+    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl), false);
   });
 
 });
