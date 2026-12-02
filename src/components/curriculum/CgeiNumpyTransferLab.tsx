@@ -27,7 +27,7 @@ const EXPECTED_RAINFALL_MEANS = [25 / 3, 5, 19 / 3] as const;
 const NUMERIC_TOLERANCE = 0.01;
 
 function parseNumericList(value: string): number[] {
-  return value.trim().split(/[,\\s]+/).filter(Boolean).map(Number);
+  return value.trim().split(/[,\s]+/).filter(Boolean).map(Number);
 }
 
 function matchesExpected(
