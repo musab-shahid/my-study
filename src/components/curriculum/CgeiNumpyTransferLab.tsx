@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { createPythonLabRunner } from '@/lib/cgei-python-runner';
+import { createPythonLabRunner, PythonLabRunnerError } from '@/lib/cgei-python-runner';
 import { createPythonLabWorker } from '@/lib/cgei-python-worker';
 import {
   ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -20,19 +20,32 @@ const DRAFT_KEY = 'my-study-cgei-numpy-transfer-draft-v1';
 
 type Meta = { attemptId: string; sessionId: string; submitted: boolean };
 
+const ACTIVITY_VERSION = 1;
+const RUNTIME_VERSION = 'bundled Pyodide worker; exact runtime version not exposed';
+
+async function sha256Text(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function CgeiNumpyTransferLab() {
   const [source, setSource] = useState(NUMPY_TRANSFER_ACTIVITY.starterPrompt);
   const [stdout, setStdout] = useState('');
+  const [stderr, setStderrShown] = useState('');
   const [status, setStatus] = useState<'idle' | 'running' | 'complete' | 'error'>('idle');
   const [explanation, setExplanation] = useState('');
   const [attemptSaved, setAttemptSaved] = useState(false);
   const [signal, setSignal] = useState<PracticalCompetenceSignal | null>(null);
   const [error, setError] = useState('');
+  const [hasExecuted, setHasExecuted] = useState(false);
   const attemptRef = useRef<Meta | null>(null);
   const sequenceRef = useRef(0);
   const runCountRef = useRef(0);
   const lastHashRef = useRef<string | null>(null);
+  const submissionInFlightRef = useRef(false);
+  const generationRef = useRef(0);
   const runnerRef = useRef<ReturnType<typeof createPythonLabRunner> | null>(null);
+  const sourceRef = useRef(NUMPY_TRANSFER_ACTIVITY.starterPrompt);
 
   useEffect(() => {
     let active = true;
@@ -75,7 +88,7 @@ export function CgeiNumpyTransferLab() {
             sessionId: meta.sessionId,
             activityId: ACTIVITY_ID,
             objectiveIds: NUMPY_TRANSFER_ACTIVITY.objectiveIds,
-            activityVersion: 1,
+            activityVersion: ACTIVITY_VERSION,
             occurredAt: Date.now(),
             kind: 'activity_started',
           };
@@ -97,20 +110,23 @@ export function CgeiNumpyTransferLab() {
 
   const run = async () => {
     if (!attemptRef.current || status === 'running') return;
+    const runSource = source;
+    const runStartedAt = Date.now();
+    const generation = ++generationRef.current;
     setStatus('running');
-    setStdout('');
+    setStdout('Starting local Python runtime and loading NumPy…');
     try {
       if (!runnerRef.current) {
-        runnerRef.current = createPythonLabRunner({ createWorker: createPythonLabWorker });
+        runnerRef.current = createPythonLabRunner({ createWorker: createPythonLabWorker, timeoutMs: 30_000 });
       }
-      const result = await runnerRef.current.run(source);
-      const ok = !result.stderr;
-      setStdout(result.stdout || result.stderr || '(no output)');
-      setStatus(ok ? 'complete' : 'error');
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source)).then((buf) =>
-        [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''),
-      );
+      const result = await runnerRef.current.run(runSource);
+      if (generation !== generationRef.current) return;
+      setStdout(result.stdout || '(no output)');
+      setStderrShown(result.stderr);
+      setStatus('complete');
+      const hash = await sha256Text(runSource);
       lastHashRef.current = hash;
+      setHasExecuted(await sha256Text(sourceRef.current) === hash);
       const seq = sequenceRef.current;
       const event: ActivityEvidenceEvent = {
         schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -120,35 +136,78 @@ export function CgeiNumpyTransferLab() {
         sessionId: attemptRef.current.sessionId,
         activityId: ACTIVITY_ID,
         objectiveIds: NUMPY_TRANSFER_ACTIVITY.objectiveIds,
-        activityVersion: 1,
+        activityVersion: ACTIVITY_VERSION,
         occurredAt: Date.now(),
         kind: 'code_executed',
         sourceSha256: hash,
-        outcome: ok ? 'success' : 'error',
-        durationMs: 0,
-        runtimeVersion: 'pyodide',
+        outcome: 'success',
+        durationMs: Date.now() - runStartedAt,
+        runtimeVersion: RUNTIME_VERSION,
       };
       await getDefaultActivityEvidenceLog().append(event);
       sequenceRef.current = seq + 1;
       runCountRef.current += 1;
     } catch (err) {
+      if (generation !== generationRef.current) return;
+      const message = err instanceof Error ? err.message : 'Python execution failed.';
+      setStdout('');
+      setStderrShown(message);
+      // Worker/runtime load failures are app infrastructure problems, not
+      // learner mistakes: they show an error but never record execution
+      // evidence, so a runtime outage cannot look like failed learning.
+      const infrastructureFailure = err instanceof PythonLabRunnerError
+        && (err.code === 'WORKER_FAILED' || err.code === 'PROTOCOL_ERROR' || err.code === 'DISPOSED');
       setStatus('error');
-      setStdout(err instanceof Error ? err.message : 'Run failed');
+      if (!infrastructureFailure) {
+        const hash = await sha256Text(runSource);
+        lastHashRef.current = hash;
+        setHasExecuted(await sha256Text(sourceRef.current) === hash);
+        const seq = sequenceRef.current;
+        const event: ActivityEvidenceEvent = {
+          schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
+          id: createActivityEvidenceEventId(attemptRef.current.attemptId, seq),
+          sequence: seq,
+          attemptId: attemptRef.current.attemptId,
+          sessionId: attemptRef.current.sessionId,
+          activityId: ACTIVITY_ID,
+          objectiveIds: NUMPY_TRANSFER_ACTIVITY.objectiveIds,
+          activityVersion: ACTIVITY_VERSION,
+          occurredAt: Date.now(),
+          kind: 'code_executed',
+          sourceSha256: hash,
+          outcome: err instanceof PythonLabRunnerError && err.code === 'TIMEOUT' ? 'timeout' : 'error',
+          durationMs: Date.now() - runStartedAt,
+          runtimeVersion: RUNTIME_VERSION,
+        };
+        await getDefaultActivityEvidenceLog().append(event);
+        sequenceRef.current = seq + 1;
+        runCountRef.current += 1;
+      }
+      runnerRef.current?.dispose();
+      runnerRef.current = null;
     }
   };
 
   const stop = () => {
+    generationRef.current += 1;
     runnerRef.current?.dispose();
     runnerRef.current = null;
     setStatus('idle');
+    setStderrShown('');
   };
 
   const save = async () => {
-    if (!attemptRef.current || attemptSaved || !explanation.trim() || !lastHashRef.current) {
+    if (!attemptRef.current || attemptSaved || submissionInFlightRef.current || !explanation.trim() || !lastHashRef.current) {
       setError('Run the current code and write an explanation before saving.');
       return;
     }
+    submissionInFlightRef.current = true;
     try {
+      const sourceSnapshot = source;
+      const sourceSha256 = await sha256Text(sourceSnapshot);
+      if (lastHashRef.current !== sourceSha256) {
+        throw new Error('Run the current code before saving the transfer attempt.');
+      }
       const seq = sequenceRef.current;
       const responseId = createActivityEvidenceEventId(attemptRef.current.attemptId, seq);
       const response: ActivityEvidenceEvent = {
@@ -159,7 +218,7 @@ export function CgeiNumpyTransferLab() {
         sessionId: attemptRef.current.sessionId,
         activityId: ACTIVITY_ID,
         objectiveIds: NUMPY_TRANSFER_ACTIVITY.objectiveIds,
-        activityVersion: 1,
+        activityVersion: ACTIVITY_VERSION,
         occurredAt: Date.now(),
         kind: 'response_submitted',
         responseType: 'rainfall-interpretation',
@@ -173,11 +232,11 @@ export function CgeiNumpyTransferLab() {
         sessionId: attemptRef.current.sessionId,
         activityId: ACTIVITY_ID,
         objectiveIds: NUMPY_TRANSFER_ACTIVITY.objectiveIds,
-        activityVersion: 1,
+        activityVersion: ACTIVITY_VERSION,
         occurredAt: Date.now(),
         kind: 'activity_submitted',
-        sourceSnapshot: source,
-        sourceSha256: lastHashRef.current,
+        sourceSnapshot,
+        sourceSha256,
         responseEventIds: [responseId],
         assistance: { hintsRevealed: 0, codeRuns: runCountRef.current },
       };
@@ -190,6 +249,8 @@ export function CgeiNumpyTransferLab() {
       localStorage.setItem(ATTEMPT_META_KEY, JSON.stringify({ ...attemptRef.current, submitted: true }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save transfer attempt.');
+    } finally {
+      submissionInFlightRef.current = false;
     }
   };
 
@@ -205,7 +266,7 @@ export function CgeiNumpyTransferLab() {
         aria-label="Transfer code"
         value={source}
         disabled={attemptSaved}
-        onChange={(e) => { setSource(e.target.value); persistDraft(e.target.value, explanation); }}
+        onChange={(e) => { sourceRef.current = e.target.value; setSource(e.target.value); persistDraft(e.target.value, explanation); }}
         rows={12}
         className="mt-1 w-full resize-y rounded border border-border bg-white p-3 font-mono text-xs text-ink"
       />
@@ -214,6 +275,7 @@ export function CgeiNumpyTransferLab() {
         <Button type="button" variant="secondary" onClick={stop} disabled={status !== 'running'}><Square className="mr-1 h-4 w-4" /> Stop</Button>
       </div>
       <pre className="mt-2 min-h-12 whitespace-pre-wrap rounded bg-slate-950 p-3 font-mono text-xs text-slate-100">{stdout || 'Run to see output.'}</pre>
+      {stderr ? <pre className="mt-2 whitespace-pre-wrap rounded bg-slate-950 p-3 font-mono text-xs text-danger-100">{stderr}</pre> : null}
       <label htmlFor="cgei-numpy-transfer-explanation" className="mt-3 block text-xs font-semibold text-ink">Interpretation and limitation</label>
       <textarea
         id="cgei-numpy-transfer-explanation"
@@ -230,7 +292,7 @@ export function CgeiNumpyTransferLab() {
         <div className="mt-3 rounded border border-border bg-slate-50 p-3">
           <p className="text-xs text-muted">{signal.summary}</p>
           {recs.map((rec) => (
-            <p key={rec.kind} className="mt-1 text-xs text-muted"><strong>{rec.title}:</strong> {rec.detail}</p>
+            <p key={`${rec.kind}-${rec.title}`} className="mt-1 text-xs text-muted"><strong>{rec.title}:</strong> {rec.detail}</p>
           ))}
         </div>
       )}

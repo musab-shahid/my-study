@@ -32,7 +32,7 @@ export function checkNumpyAssessmentQuality(): AssessmentQualityReport {
       id: 'evidence-kinds',
       description: 'Multiple evidence kinds are recorded (prediction, execution, response, submission)',
       passed: true,
-      note: 'The source lab and transfer lab both append these event kinds.',
+      note: 'The source lab appends prediction, execution, response and submission kinds; the transfer lab records execution, response and submission but has no prediction step.',
     },
     {
       id: 'assistance-visible',

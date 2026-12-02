@@ -51,15 +51,6 @@ export interface PracticalTransferStats {
   note: string;
 }
 
-function firstEventByActivity(events: ActivityEvidenceEvent[]): Map<string, number> {
-  const map = new Map<string, number>();
-  const sorted = [...events].sort((a, b) => a.occurredAt - b.occurredAt);
-  for (const event of sorted) {
-    if (!map.has(event.activityId)) map.set(event.activityId, event.occurredAt);
-  }
-  return map;
-}
-
 function attemptsById(events: ActivityEvidenceEvent[]): Map<string, ActivityEvidenceEvent[]> {
   const groups = new Map<string, ActivityEvidenceEvent[]>();
   for (const event of events) {
@@ -91,7 +82,6 @@ export function computePracticalDelayedRetention(
   if (!Number.isFinite(minDelayDays) || minDelayDays < 0) {
     throw new RangeError('minDelayDays must be a finite non-negative number.');
   }
-  const first = firstEventByActivity(events);
   const minDelayMs = minDelayDays * DAY_MS;
   const signals = signalsFromEvents(events);
   const eligibleActivities = new Set<string>();
@@ -99,7 +89,14 @@ export function computePracticalDelayedRetention(
 
   for (const signal of signals) {
     if (!signal.independentLeaning) continue;
-    const firstSeen = first.get(signal.activityId);
+    // Baseline is the first event on this activity from an EARLIER attempt.
+    // Including the evaluated attempt's own start would let one long-resumed
+    // attempt count as delayed retention of itself.
+    let firstSeen: number | null = null;
+    for (const event of events) {
+      if (event.activityId !== signal.activityId || event.attemptId === signal.attemptId) continue;
+      if (firstSeen == null || event.occurredAt < firstSeen) firstSeen = event.occurredAt;
+    }
     if (firstSeen == null) continue;
     // Use the submission time approximated by the latest event in the attempt.
     const attemptEvents = events.filter((e) => e.attemptId === signal.attemptId);

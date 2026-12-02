@@ -49,13 +49,6 @@ export function recommendFromPracticalSignals(
       detail: 'Recent assistance was moderate or heavy. Try another supported attempt before treating the skill as independent.',
       fromPracticalEvidence: true,
     });
-  } else if (latest.independentLeaning && !latest.submittedWithSuccessfulRun) {
-    recs.push({
-      kind: 'try-independent-attempt',
-      title: 'Finish an independent submission',
-      detail: 'Assistance was low, but a successful run plus submission was not both present. Complete an independent-leaning submission.',
-      fromPracticalEvidence: true,
-    });
   } else if (latest.independentLeaning) {
     recs.push({
       kind: 'try-transfer',
@@ -74,11 +67,20 @@ export function recommendFromPracticalSignals(
     });
   }
 
-  if (transfer && transfer.observations === 0 && signals.some((s) => s.independentLeaning)) {
+  if (transfer && transfer.observations === 0 && signals.some((s) => s.independentLeaning) && !recs.some((r) => r.kind === 'try-transfer')) {
     recs.push({
       kind: 'try-transfer',
       title: 'Transfer not yet observed',
       detail: 'No independent-leaning transfer submission has followed a source submission. An unfamiliar problem is still needed.',
+      fromPracticalEvidence: true,
+    });
+  }
+
+  if (latest.submitted && !latest.submittedWithSuccessfulRun) {
+    recs.push({
+      kind: 'try-independent-attempt',
+      title: 'Finish an independent submission',
+      detail: 'A submission was recorded without a successful run behind it. Re-run the working solution and submit again so the evidence shows a complete independent attempt.',
       fromPracticalEvidence: true,
     });
   }
