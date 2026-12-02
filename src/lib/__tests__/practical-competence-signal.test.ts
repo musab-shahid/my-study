@@ -21,6 +21,10 @@ const context = {
   activityVersion: 2,
 };
 
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+const HASH_C = 'c'.repeat(64);
+
 function makeEvent(
   sequence: number,
   kind: ActivityEvidenceEvent['kind'],
@@ -42,7 +46,7 @@ describe('practical competence signal', () => {
       makeEvent(0, 'activity_started'),
       makeEvent(1, 'prediction_submitted', { response: 'shape is (2, 2, 3)' }),
       makeEvent(2, 'code_executed', {
-        sourceSha256: 'abc',
+        sourceSha256: HASH_A,
         outcome: 'success',
         durationMs: 120,
         runtimeVersion: 'pyodide-test',
@@ -53,7 +57,7 @@ describe('practical competence signal', () => {
       }),
       makeEvent(4, 'activity_submitted', {
         sourceSnapshot: 'print(temperature.shape)',
-        sourceSha256: 'abc',
+        sourceSha256: HASH_A,
         responseEventIds: [createActivityEvidenceEventId(context.attemptId, 3)],
         assistance: { hintsRevealed: 0, codeRuns: 1 },
       }),
@@ -79,20 +83,20 @@ describe('practical competence signal', () => {
       makeEvent(2, 'hint_revealed', { hintId: 'h2', ordinal: 2 }),
       makeEvent(3, 'hint_revealed', { hintId: 'h3', ordinal: 3 }),
       makeEvent(4, 'code_executed', {
-        sourceSha256: 'def',
+        sourceSha256: HASH_B,
         outcome: 'error',
         durationMs: 40,
         runtimeVersion: 'pyodide-test',
       }),
       makeEvent(5, 'code_executed', {
-        sourceSha256: 'ghi',
+        sourceSha256: HASH_C,
         outcome: 'success',
         durationMs: 90,
         runtimeVersion: 'pyodide-test',
       }),
       makeEvent(6, 'activity_submitted', {
         sourceSnapshot: 'print(1)',
-        sourceSha256: 'ghi',
+        sourceSha256: HASH_C,
         responseEventIds: [],
         assistance: { hintsRevealed: 3, codeRuns: 2 },
       }),
