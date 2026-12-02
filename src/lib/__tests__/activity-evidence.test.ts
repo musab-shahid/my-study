@@ -351,4 +351,53 @@ describe('CGEI activity evidence contract', () => {
     assert.equal('score' in replay, false);
     assert.equal('mastery' in replay, false);
   });
+
+  it('adds three-station NumPy transfer responses in schema v3 without weakening schema v2', () => {
+    const transferCounts = {
+      ...makeEvent(0, 'response_submitted', {
+        responseType: 'numpy-transfer-valid-counts',
+        value: [3, 2, 3],
+      }),
+      schemaVersion: 3,
+      activityId: 'cgei-ds-a-52-numpy-transfer',
+      activityVersion: 2,
+    };
+    const transferMeans = {
+      ...makeEvent(1, 'response_submitted', {
+        responseType: 'numpy-transfer-means',
+        value: [8.33, 5, 6.33],
+      }),
+      schemaVersion: 3,
+      activityId: 'cgei-ds-a-52-numpy-transfer',
+      activityVersion: 2,
+    };
+    assert.deepEqual(validateActivityEvidenceEvent(transferCounts), { valid: true });
+    assert.deepEqual(validateActivityEvidenceEvent(transferMeans), { valid: true });
+
+    const legacyCounts = {
+      ...makeEvent(2, 'response_submitted', { responseType: 'rainfall-valid-counts', value: [2, 3] }),
+      schemaVersion: 2,
+    };
+    const legacyMeans = {
+      ...makeEvent(3, 'response_submitted', { responseType: 'rainfall-means', value: [8, 25 / 3] }),
+      schemaVersion: 2,
+    };
+    assert.deepEqual(validateActivityEvidenceEvent(legacyCounts), { valid: true });
+    assert.deepEqual(validateActivityEvidenceEvent(legacyMeans), { valid: true });
+
+    assert.equal(validateActivityEvidenceEvent({ ...transferCounts, schemaVersion: 2 }).valid, false);
+    assert.equal(validateActivityEvidenceEvent({
+      ...transferCounts,
+      id: createActivityEvidenceEventId(context.attemptId, 4),
+      sequence: 4,
+      value: [3, 2],
+    }).valid, false);
+    assert.equal(validateActivityEvidenceEvent({
+      ...transferMeans,
+      id: createActivityEvidenceEventId(context.attemptId, 5),
+      sequence: 5,
+      value: [8.33, 5],
+    }).valid, false);
+  });
+
 });
