@@ -123,8 +123,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
       'broadcasting-diagnosis',
       'missingness-rationale',
       'rainfall-interpretation',
-      'numpy-transfer-means',
-      'numpy-transfer-valid-counts',
+      'rainfall-means',
+      'rainfall-valid-counts',
       'reproducibility-rationale',
       'shape-axis-rationale',
     ]);
@@ -254,9 +254,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(executions.map((event) => event.outcome)).toEqual(['success', 'error', 'success']);
     const responses = attemptEvents.filter((event) => event.kind === 'response_submitted');
     expect(responses.map((event) => event.responseType).sort()).toEqual([
+      'numpy-transfer-means',
+      'numpy-transfer-valid-counts',
       'rainfall-interpretation',
-      'rainfall-means',
-      'rainfall-valid-counts',
     ]);
     expect(responses.find((event) => event.responseType === 'numpy-transfer-valid-counts')?.value).toEqual([3, 2, 3]);
     expect(responses.find((event) => event.responseType === 'numpy-transfer-means')?.value).toEqual([8.33, 5, 6.33]);
