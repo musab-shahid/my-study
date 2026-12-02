@@ -95,8 +95,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Shape and time-axis reasoning').fill(shapeAxisRationale);
     await page.getByLabel('Missing-value and denominator reasoning').fill(missingnessRationale);
     await page.getByLabel('Seeded reproducibility reasoning').fill(reproducibilityRationale);
-    await page.getByLabel('Transfer rainfall valid counts by station').fill('2, 3');
-    await page.getByLabel('Transfer rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByLabel('Transfer valid-day counts (A, B, C)').fill('2, 3');
+    await page.getByLabel('Transfer mean rainfall in millimetres (A, B, C)').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
 
     const editor = page.getByLabel('Python code editor');
