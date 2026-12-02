@@ -168,6 +168,13 @@ self.addEventListener('fetch', (e) => {
     networkResponse
       .then((res) => {
         if (!res.ok) return;
+        // A hosting SPA fallback can return index.html with status 200 for a
+        // missing runtime asset. Never persist HTML as an executable/runtime
+        // response; doing so poisons later worker imports even after recovery.
+        if (
+          url.pathname.startsWith('/python-lab/') &&
+          (res.headers.get('content-type') || '').toLowerCase().startsWith('text/html')
+        ) return;
         return caches.open(CACHE).then((c) => c.put(req, res.clone()));
       })
       .catch(() => {
