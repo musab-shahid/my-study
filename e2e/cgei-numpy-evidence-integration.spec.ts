@@ -69,10 +69,14 @@ test.describe('CGEI NumPy durable practical evidence', () => {
 
     const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
     await expect(saveAttempt).toBeDisabled();
+    await expect(page.getByText('Enter (2, 2, 3), then select Check prediction to enable Run code.', { exact: true })).toBeVisible();
+    const runCode = page.getByRole('button', { name: 'Run code', exact: true });
+    await expect(runCode).toBeDisabled();
     const prediction = page.getByLabel('Predicted temperature shape');
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await expect(page.getByText('Correct: (time, latitude, longitude) = (2, 2, 3).', { exact: true })).toBeVisible();
+    await expect(page.getByText('Prediction checked and saved. Run code is ready.', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Show hint 1', exact: true }).click();
     await page.getByLabel('Python code editor').fill('print("evidence run")');
