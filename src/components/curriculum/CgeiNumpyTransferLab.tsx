@@ -37,6 +37,7 @@ export function CgeiNumpyTransferLab() {
   const [attemptSaved, setAttemptSaved] = useState(false);
   const [signal, setSignal] = useState<PracticalCompetenceSignal | null>(null);
   const [error, setError] = useState('');
+  const [hasExecuted, setHasExecuted] = useState(false);
   const attemptRef = useRef<Meta | null>(null);
   const sequenceRef = useRef(0);
   const runCountRef = useRef(0);
@@ -85,9 +86,13 @@ export function CgeiNumpyTransferLab() {
         // draft does not force a re-run after a page reload.
         const codeRuns = events.filter((e) => e.kind === 'code_executed');
         const latestRun = codeRuns[codeRuns.length - 1];
-        if (latestRun && latestRun.kind === 'code_executed') {
+        if (latestRun?.kind === 'code_executed' && latestRun.outcome === 'success') {
           lastHashRef.current = latestRun.sourceSha256;
           const currentHash = await sha256Text(sourceRef.current);
+          if (active) setHasExecuted(currentHash === latestRun.sourceSha256);
+        } else if (active) {
+          lastHashRef.current = null;
+          setHasExecuted(false);
         }
         if (events.length === 0) {
           const started: ActivityEvidenceEvent = {
@@ -124,6 +129,8 @@ export function CgeiNumpyTransferLab() {
     const runStartedAt = Date.now();
     const generation = ++generationRef.current;
     setStatus('running');
+    setHasExecuted(false);
+    lastHashRef.current = null;
     setStdout('Starting local Python runtime and loading NumPy…');
     try {
       if (!runnerRef.current) {
@@ -136,6 +143,7 @@ export function CgeiNumpyTransferLab() {
       setStatus('complete');
       const hash = await sha256Text(runSource);
       lastHashRef.current = hash;
+      setHasExecuted(await sha256Text(sourceRef.current) === hash);
       const seq = sequenceRef.current;
       const event: ActivityEvidenceEvent = {
         schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -167,9 +175,10 @@ export function CgeiNumpyTransferLab() {
       const infrastructureFailure = err instanceof PythonLabRunnerError
         && (err.code === 'WORKER_FAILED' || err.code === 'PROTOCOL_ERROR' || err.code === 'DISPOSED');
       setStatus('error');
+      lastHashRef.current = null;
+      setHasExecuted(false);
       if (!infrastructureFailure) {
         const hash = await sha256Text(runSource);
-        lastHashRef.current = hash;
         const seq = sequenceRef.current;
         const event: ActivityEvidenceEvent = {
           schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -200,6 +209,8 @@ export function CgeiNumpyTransferLab() {
     generationRef.current += 1;
     runnerRef.current?.dispose();
     runnerRef.current = null;
+    lastHashRef.current = null;
+    setHasExecuted(false);
     setStatus('idle');
     setStderrShown('');
   };
@@ -268,13 +279,14 @@ export function CgeiNumpyTransferLab() {
     <section className="mt-6 rounded-lg border border-brand-200 bg-white p-4" aria-labelledby="cgei-numpy-transfer-title">
       <h3 id="cgei-numpy-transfer-title" className="text-sm font-semibold text-ink">{NUMPY_TRANSFER_ACTIVITY.title}</h3>
       <p className="mt-1 text-xs leading-relaxed text-muted">{NUMPY_TRANSFER_ACTIVITY.description}</p>
+      <p className="mt-1 text-xs text-muted" role="status">{hasExecuted ? 'The current code ran successfully. Edit and run again to refresh its execution evidence.' : 'Run the current code successfully to record an execution attempt.'}</p>
       <label htmlFor="cgei-numpy-transfer-source" className="mt-3 block text-xs font-semibold text-ink">Transfer code</label>
       <textarea
         id="cgei-numpy-transfer-source"
         aria-label="Transfer code"
         value={source}
         disabled={attemptSaved}
-        onChange={(e) => { sourceRef.current = e.target.value; setSource(e.target.value); persistDraft(e.target.value, explanation); }}
+        onChange={(e) => { sourceRef.current = e.target.value; setSource(e.target.value); lastHashRef.current = null; setHasExecuted(false); persistDraft(e.target.value, explanation); }}
         rows={12}
         className="mt-1 w-full resize-y rounded border border-border bg-white p-3 font-mono text-xs text-ink"
       />
