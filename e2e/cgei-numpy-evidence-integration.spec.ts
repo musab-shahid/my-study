@@ -113,6 +113,13 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect(page.getByText('Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.', { exact: true })).toBeVisible();
     await expect(saveAttempt).toBeEnabled();
 
+    // Editing either checked value invalidates the prior check until rechecked.
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.5');
+    await expect(saveAttempt).toBeDisabled();
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(saveAttempt).toBeEnabled();
+
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
     await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
