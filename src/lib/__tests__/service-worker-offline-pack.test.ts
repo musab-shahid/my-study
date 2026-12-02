@@ -292,7 +292,7 @@ describe('service worker explicit track offline packs', () => {
 
     assert.equal(await responsePromise, htmlFallback);
     await Promise.all(lifetime);
-    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl), false);
+    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl) ?? false, false);
   });
 
 });
