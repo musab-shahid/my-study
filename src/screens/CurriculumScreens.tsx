@@ -16,6 +16,7 @@ import {
 } from '@/lib/cgei-lesson-questions';
 import { CurriculumLessonContent } from '@/components/curriculum/CurriculumLessonContent';
 import { CgeiNumpyLab } from '@/components/curriculum/CgeiNumpyLab';
+import { CgeiNumpyTransferLab } from '@/components/curriculum/CgeiNumpyTransferLab';
 import { hasSubstantiveLessonContent } from '@/data/cgei/readiness';
 import { getLearnerReadinessPresentation } from '@/lib/learner-readiness-presentation';
 import { PageContainer, Card, EmptyState, Button, Heading } from '@/components/ui';
@@ -300,6 +301,7 @@ export function CurriculumLessonScreen({ lessonId }: { lessonId: string }) {
       <div className="mb-6"><CurriculumLessonContent lesson={lesson} /></div>
 
       {lesson.id === 'cgei-ds-lesson-5-2-2' && activities.some((activity) => activity.id === 'cgei-ds-a-52-numpy') ? <CgeiNumpyLab /> : null}
+      {lesson.id === 'cgei-ds-lesson-5-2-2' && activities.some((activity) => activity.id === 'cgei-ds-a-52-numpy') ? <CgeiNumpyTransferLab /> : null}
 
       {activities.length > 0 && <section className="mb-6"><Heading level={2} className="text-lg font-semibold mb-3">Practice and application</Heading><div className="space-y-3">{activities.map((activity) => <Card key={activity.id} className="p-card-pad border border-slate-200"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-ink text-sm">{activity.title}</h3><span className="rounded-full bg-slate-100 text-muted px-2 py-0.5 text-label">{activity.level}</span>{activity.estimatedMinutes ? <span className="text-xs text-muted">{activity.estimatedMinutes} min</span> : null}</div><p className="text-sm text-muted leading-relaxed mt-2">{activity.instructions}</p>{activity.expectedEvidence?.length ? <p className="text-xs text-brand-800 mt-2"><strong>Evidence to produce:</strong> {activity.expectedEvidence.join(' · ')}</p> : null}{activity.hints?.length ? <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-brand-800">Hints</summary><ul className="list-disc pl-5 mt-2 text-sm text-muted space-y-1">{activity.hints.map((hint) => <li key={hint}>{hint}</li>)}</ul></details> : null}</Card>)}</div></section>}
 
