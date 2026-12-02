@@ -187,4 +187,85 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(events.filter((event) => event.kind === 'activity_submitted')).toHaveLength(0);
   });
 
+  test('requires a successful current run and checked rainfall results before transfer submission', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+
+    const transferHeading = page.getByRole('heading', { name: 'NumPy transfer: new rainfall stations', exact: true });
+    await expect(transferHeading).toBeVisible();
+    const transfer = transferHeading.locator('..');
+    const save = transfer.getByRole('button', { name: 'Save transfer attempt', exact: true });
+    const editor = transfer.getByLabel('Transfer code');
+    const counts = transfer.getByLabel('Rainfall valid counts by station');
+    const means = transfer.getByLabel('Rainfall means by station in millimetres');
+    const explanation = transfer.getByLabel('Interpretation and limitation');
+    const run = transfer.getByRole('button', { name: 'Run', exact: true });
+    const check = transfer.getByRole('button', { name: 'Check transfer calculations', exact: true });
+
+    const validCode = [
+      'import numpy as np',
+      'rainfall = np.array([[5.0, np.nan, 12.0, 8.0], [np.nan, 3.0, -9999, 7.0], [9.0, 4.0, 6.0, np.nan]])',
+      'valid = ~np.isnan(rainfall) & (rainfall != -9999)',
+      'counts = valid.sum(axis=1)',
+      'means = np.where(valid, rainfall, 0).sum(axis=1) / counts',
+      'print("counts", counts.tolist())',
+      'print("means", means.tolist())',
+    ].join('\n');
+
+    await expect(save).toBeDisabled();
+    await editor.fill(validCode);
+    await run.click();
+    await expect(transfer).toContainText('counts [3, 2, 3]', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+
+    await counts.fill('3, 3, 3');
+    await means.fill('8.33, 5, 6.33');
+    await check.click();
+    await expect(transfer).toContainText('Not yet');
+    await expect(save).toBeDisabled();
+
+    await counts.fill('3, 2, 3');
+    await means.fill('8.33, 5, 6.33');
+    await check.click();
+    await expect(transfer).toContainText('Numerical checks match');
+    await expect(save).toBeDisabled();
+    await explanation.fill('Each station mean uses its own valid-day denominator; four days are too short to describe seasonal rainfall.');
+
+    await expect(save).toBeEnabled();
+    await editor.fill('raise ValueError("intentional transfer failure")');
+    await expect(save).toBeDisabled();
+    await run.click();
+    await expect(transfer).toContainText('intentional transfer failure', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+
+    await editor.fill(validCode);
+    await run.click();
+    await expect(transfer).toContainText('counts [3, 2, 3]', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+    await check.click();
+    await expect(transfer).toContainText('Numerical checks match');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(save).toBeDisabled();
+
+    const events = await readAttemptEvents(page);
+    const attemptEvents = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy-transfer');
+    const executions = attemptEvents.filter((event) => event.kind === 'code_executed');
+    expect(executions.map((event) => event.outcome)).toEqual(['success', 'error', 'success']);
+    const responses = attemptEvents.filter((event) => event.kind === 'response_submitted');
+    expect(responses.map((event) => event.responseType).sort()).toEqual([
+      'rainfall-interpretation',
+      'rainfall-means',
+      'rainfall-valid-counts',
+    ]);
+    expect(responses.find((event) => event.responseType === 'rainfall-valid-counts')?.value).toEqual([3, 2, 3]);
+    expect(responses.find((event) => event.responseType === 'rainfall-means')?.value).toEqual([25 / 3, 5, 19 / 3]);
+    const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0].responseEventIds).toHaveLength(3);
+    expect(submissions[0].sourceSnapshot).toBe(validCode);
+    expect(submissions[0].activityVersion).toBe(2);
+  });
+
+
 });
