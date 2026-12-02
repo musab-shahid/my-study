@@ -27,7 +27,7 @@ const EXPECTED_RAINFALL_MEANS = [25 / 3, 5, 19 / 3] as const;
 const NUMERIC_TOLERANCE = 0.01;
 
 function parseNumericList(value: string): number[] {
-  return value.trim().split(/[ ,\\t\\n]+/).filter(Boolean).map(Number);
+  return value.trim().split(/[,\\s]+/).filter(Boolean).map(Number);
 }
 
 function matchesExpected(
@@ -400,7 +400,7 @@ export function CgeiNumpyTransferLab() {
         id="cgei-numpy-transfer-source"
         aria-label="Transfer code"
         value={source}
-        disabled={attemptSaved}
+        disabled={attemptSaved || isSubmitting}
         onChange={(e) => {
           const nextSource = e.target.value;
           sourceRef.current = nextSource;
@@ -415,7 +415,7 @@ export function CgeiNumpyTransferLab() {
         className="mt-1 w-full resize-y rounded border border-border bg-white p-3 font-mono text-xs text-ink"
       />
       <div className="mt-2 flex gap-2">
-        <Button type="button" onClick={run} disabled={status === 'running' || attemptSaved}><Play className="mr-1 h-4 w-4" /> Run</Button>
+        <Button type="button" onClick={run} disabled={status === 'running' || attemptSaved || isSubmitting}><Play className="mr-1 h-4 w-4" /> Run</Button>
         <Button type="button" variant="secondary" onClick={stop} disabled={status !== 'running'}><Square className="mr-1 h-4 w-4" /> Stop</Button>
       </div>
       <pre className="mt-2 min-h-12 whitespace-pre-wrap rounded bg-slate-950 p-3 font-mono text-xs text-slate-100">{stdout || 'Run to see output.'}</pre>
@@ -464,7 +464,7 @@ export function CgeiNumpyTransferLab() {
         id="cgei-numpy-transfer-explanation"
         aria-label="Interpretation and limitation"
         value={explanation}
-        disabled={attemptSaved}
+        disabled={attemptSaved || isSubmitting}
         onChange={(e) => {
           setExplanation(e.target.value);
           persistDraft(source, e.target.value, rainfallCounts, rainfallMeans);
