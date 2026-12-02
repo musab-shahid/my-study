@@ -1,2 +1,5 @@
 # SPA fallback (Netlify / Cloudflare Pages style)
+# Runtime assets must be served as real files, never the HTML fallback:
+# a 200 HTML response for pyodide.mjs breaks the worker's dynamic import.
+/python-lab/*    /python-lab/:splat    200
 /*    /index.html   200
