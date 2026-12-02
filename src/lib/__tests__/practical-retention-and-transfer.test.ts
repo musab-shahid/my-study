@@ -1,0 +1,152 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ACTIVITY_EVIDENCE_SCHEMA_VERSION,
+  createActivityEvidenceEventId,
+  type ActivityEvidenceEvent,
+} from '../activity-evidence.ts';
+import {
+  computePracticalDelayedRetention,
+  computePracticalTransferStats,
+  NUMPY_TRANSFER_ACTIVITY,
+} from '../practical-retention-and-transfer.ts';
+
+const base = {
+  schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
+  sessionId: 'session-1',
+  assessmentId: 'assess-1',
+  objectiveIds: ['cgei-ds-o-52-arrays'],
+  activityVersion: 2,
+};
+
+function event(
+  attemptId: string,
+  activityId: string,
+  sequence: number,
+  kind: ActivityEvidenceEvent['kind'],
+  occurredAt: number,
+  fields: Record<string, unknown> = {},
+): ActivityEvidenceEvent {
+  return {
+    ...base,
+    id: createActivityEvidenceEventId(attemptId, sequence),
+    sequence,
+    attemptId,
+    activityId,
+    occurredAt,
+    kind,
+    ...fields,
+  } as ActivityEvidenceEvent;
+}
+
+function independentAttempt(
+  attemptId: string,
+  activityId: string,
+  startAt: number,
+): ActivityEvidenceEvent[] {
+  return [
+    event(attemptId, activityId, 0, 'activity_started', startAt),
+    event(attemptId, activityId, 1, 'code_executed', startAt + 1000, {
+      sourceSha256: 'a'.repeat(64),
+      outcome: 'success',
+      durationMs: 50,
+      runtimeVersion: 'test',
+    }),
+    event(attemptId, activityId, 2, 'activity_submitted', startAt + 2000, {
+      sourceSnapshot: 'print(1)',
+      sourceSha256: 'a'.repeat(64),
+      responseEventIds: [],
+      assistance: { hintsRevealed: 0, codeRuns: 1 },
+    }),
+  ];
+}
+
+function assistedAttempt(
+  attemptId: string,
+  activityId: string,
+  startAt: number,
+): ActivityEvidenceEvent[] {
+  return [
+    event(attemptId, activityId, 0, 'activity_started', startAt),
+    event(attemptId, activityId, 1, 'hint_revealed', startAt + 500, { hintId: 'h1', ordinal: 1 }),
+    event(attemptId, activityId, 2, 'hint_revealed', startAt + 600, { hintId: 'h2', ordinal: 2 }),
+    event(attemptId, activityId, 3, 'hint_revealed', startAt + 700, { hintId: 'h3', ordinal: 3 }),
+    event(attemptId, activityId, 4, 'code_executed', startAt + 1000, {
+      sourceSha256: 'b'.repeat(64),
+      outcome: 'success',
+      durationMs: 50,
+      runtimeVersion: 'test',
+    }),
+    event(attemptId, activityId, 5, 'activity_submitted', startAt + 2000, {
+      sourceSnapshot: 'print(1)',
+      sourceSha256: 'b'.repeat(64),
+      responseEventIds: [],
+      assistance: { hintsRevealed: 3, codeRuns: 1 },
+    }),
+  ];
+}
+
+describe('practical delayed retention and transfer', () => {
+  it('counts only independent-leaning submissions after the delay threshold', () => {
+    const day = 86_400_000;
+    const events = [
+      ...independentAttempt('a1', 'cgei-ds-a-52-numpy', 0),
+      ...independentAttempt('a2', 'cgei-ds-a-52-numpy', 10 * day),
+      ...assistedAttempt('a3', 'cgei-ds-a-52-numpy', 12 * day),
+    ];
+
+    const stats = computePracticalDelayedRetention(events, 7);
+    assert.equal(stats.n, 1);
+    assert.equal(stats.uniqueActivities, 1);
+    assert.match(stats.note, /Not a mastery/);
+  });
+
+  it('returns zero when no independent-leaning submission meets the delay', () => {
+    const events = [
+      ...independentAttempt('a1', 'cgei-ds-a-52-numpy', 0),
+      ...assistedAttempt('a2', 'cgei-ds-a-52-numpy', 10 * 86_400_000),
+    ];
+    const stats = computePracticalDelayedRetention(events, 7);
+    assert.equal(stats.n, 0);
+  });
+
+  it('counts transfer when an independent-leaning transfer follows a source', () => {
+    const day = 86_400_000;
+    const events = [
+      ...independentAttempt('src1', 'cgei-ds-a-52-numpy', 0),
+      ...independentAttempt('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId: 'cgei-ds-a-52-numpy', transferActivityId: NUMPY_TRANSFER_ACTIVITY.activityId }],
+      1,
+    );
+    assert.equal(stats.observations, 1);
+    assert.equal(stats.independentLeaningOnTransfer, 1);
+    assert.equal(stats.uniqueSourceActivities, 1);
+    assert.match(stats.note, /Not a mastery/);
+  });
+
+  it('ignores assisted transfer attempts', () => {
+    const day = 86_400_000;
+    const events = [
+      ...independentAttempt('src1', 'cgei-ds-a-52-numpy', 0),
+      ...assistedAttempt('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId: 'cgei-ds-a-52-numpy', transferActivityId: NUMPY_TRANSFER_ACTIVITY.activityId }],
+      1,
+    );
+    assert.equal(stats.observations, 0);
+  });
+
+  it('exposes a NumPy transfer activity definition that reuses the evidence contract', () => {
+    assert.equal(NUMPY_TRANSFER_ACTIVITY.sourceActivityId, 'cgei-ds-a-52-numpy');
+    assert.equal(NUMPY_TRANSFER_ACTIVITY.objectiveIds[0], 'cgei-ds-o-52-arrays');
+    assert.match(NUMPY_TRANSFER_ACTIVITY.starterPrompt, /np\.array/);
+    assert.match(NUMPY_TRANSFER_ACTIVITY.description, /not a mastery claim/);
+  });
+});

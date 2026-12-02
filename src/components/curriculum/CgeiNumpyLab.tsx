@@ -7,6 +7,7 @@ import {
   ACTIVITY_EVIDENCE_SCHEMA_VERSION,
   createActivityEvidenceEventId,
   getDefaultActivityEvidenceLog,
+  replayActivityAttempt,
   type ActivityEvidenceEvent,
   type ActivityEvidenceEnvelope,
   type ActivityEvidenceResponseType,
@@ -17,6 +18,10 @@ import {
   restorePreviousCgeiLabArtifact,
   saveCgeiLabArtifact,
 } from '@/lib/cgei-lab-artifacts';
+import {
+  buildPracticalCompetenceSignal,
+  type PracticalCompetenceSignal,
+} from '@/lib/practical-competence-signal';
 
 const NUMPY_ACTIVITY_ID = 'cgei-ds-a-52-numpy';
 const NUMPY_ASSESSMENT_ID = 'cgei-ds-assess-52-arrays';
@@ -131,6 +136,7 @@ export function CgeiNumpyLab() {
   const [evidenceReady, setEvidenceReady] = useState(false);
   const [attemptSaved, setAttemptSaved] = useState(false);
   const [evidenceError, setEvidenceError] = useState('');
+  const [competenceSignal, setCompetenceSignal] = useState<PracticalCompetenceSignal | null>(null);
   const attemptRef = useRef<NumpyAttemptMeta | null>(null);
   const sequenceRef = useRef(0);
   const evidenceQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -269,6 +275,15 @@ export function CgeiNumpyLab() {
       setAttemptSaved(true);
       setEvidenceError('');
       try {
+        const log = getDefaultActivityEvidenceLog();
+        const events = await log.getByAttempt(attemptRef.current.attemptId);
+        const replay = replayActivityAttempt(events, attemptRef.current.attemptId);
+        setCompetenceSignal(buildPracticalCompetenceSignal(replay));
+      } catch {
+        // Signal is descriptive only; failure to compute it must not affect the saved attempt.
+        setCompetenceSignal(null);
+      }
+      try {
         const raw = localStorage.getItem(NUMPY_ATTEMPT_META_KEY);
         if (raw) {
           const meta = JSON.parse(raw) as NumpyAttemptMeta;
@@ -319,6 +334,14 @@ export function CgeiNumpyLab() {
         lastExecutedSourceHashRef.current = latestCodeRun?.sourceSha256 ?? null;
         setHasExecuted(false);
         setAttemptSaved(events.some((event) => event.kind === 'activity_submitted'));
+        if (events.some((event) => event.kind === 'activity_submitted')) {
+          try {
+            const replay = replayActivityAttempt(events, meta.attemptId);
+            setCompetenceSignal(buildPracticalCompetenceSignal(replay));
+          } catch {
+            setCompetenceSignal(null);
+          }
+        }
         if (events.length === 0) {
           const started: ActivityEvidenceEvent = {
             schemaVersion: ACTIVITY_EVIDENCE_SCHEMA_VERSION,
@@ -839,6 +862,13 @@ export function CgeiNumpyLab() {
           {attemptSaved ? 'Practical attempt saved' : 'Save practical attempt'}
         </Button>
         <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">{!evidenceReady ? 'Preparing local attempt evidence…' : attemptSaved ? 'Attempt saved on this device.' : evidenceError || 'Attempt is not yet submitted.'}</p>
+        {competenceSignal && (
+          <section className="mt-3 rounded-lg border border-border bg-slate-50 p-3" aria-labelledby="cgei-numpy-signal-title">
+            <h4 id="cgei-numpy-signal-title" className="text-xs font-semibold text-ink">Practical evidence summary</h4>
+            <p className="mt-1 text-xs leading-relaxed text-muted">{competenceSignal.summary}</p>
+            <p className="mt-1 text-xs text-muted">Assistance: {competenceSignal.assistanceLevel}. Successful runs: {competenceSignal.successfulRunCount}. Hints revealed: {competenceSignal.hintsRevealed}. This summary does not assign a score or update mastery.</p>
+          </section>
+        )}
       </section>
       <p className="mt-2 text-xs leading-relaxed text-muted">Your Python draft and practical evidence are saved locally on this device. They are not part of your account cloud backup and do not sync to other devices. Execution output is not saved.</p>
 

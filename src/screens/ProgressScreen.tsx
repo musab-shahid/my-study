@@ -26,7 +26,7 @@ import { getDefaultReviewLog } from '@/lib/review-log';
 import { compareSchedulersOnLog } from '@/lib/fsrs-shadow-compare';
 import { countMasteredTopics } from '@/lib/attention';
 import { getSubjectColor } from '@/data/subject-colors';
-import { PageContainer, Card, ProgressBar, EmptyState, PurposeLine, StreakIndicator, AchievementBadge, ScreenHeader, ListRow } from '@/components/ui';
+import { LearnerEvidenceDebugPanel } from '@/components/LearnerEvidenceDebugPanel';
 import type { SubjectId } from '@/types';
 import { CHART_COLORS } from '@/lib/chart-colors';
 
@@ -213,6 +213,8 @@ return (
       <div className="mb-3 sm:mb-6">
         <SubjectSelector value={activeSubject} onChange={handleSubjectChange} showAllOption />
       </div>
+
+      <LearnerEvidenceDebugPanel />
 
       {!hasContent ? (
         <Card className="p-8">
