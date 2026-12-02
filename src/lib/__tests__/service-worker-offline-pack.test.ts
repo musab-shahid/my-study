@@ -182,7 +182,7 @@ describe('service worker explicit track offline packs', () => {
     await Promise.all(lifetime);
 
     assert.deepEqual([...stores.keys()].sort(), [
-      'examprep-v4',
+      'examprep-v3',
       'my-study-offline-pack-examprep-v3-fpsc-20',
     ]);
   });
