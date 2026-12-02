@@ -400,4 +400,46 @@ describe('CGEI activity evidence contract', () => {
     }).valid, false);
   });
 
+
+  it('replays legacy schema v2 events followed by schema v3 transfer responses', () => {
+    const attemptId = 'attempt-transfer-schema-upgrade';
+    const makeTransferEvent = (
+      sequence: number,
+      schemaVersion: number,
+      kind: ActivityEvidenceEvent['kind'],
+      fields: Record<string, unknown> = {},
+    ) => ({
+      schemaVersion,
+      id: createActivityEvidenceEventId(attemptId, sequence),
+      sequence,
+      attemptId,
+      sessionId: 'session-transfer-schema-upgrade',
+      activityId: 'cgei-ds-a-52-numpy-transfer',
+      objectiveIds: ['cgei-ds-o-52-arrays'],
+      activityVersion: 2,
+      occurredAt: 1_800_000_000_000 + sequence,
+      kind,
+      ...fields,
+    }) as ActivityEvidenceEvent;
+    const started = makeTransferEvent(0, 2, 'activity_started');
+    const legacyCounts = makeTransferEvent(1, 2, 'response_submitted', {
+      responseType: 'rainfall-valid-counts',
+      value: [2, 3],
+    });
+    const transferCounts = makeTransferEvent(2, 3, 'response_submitted', {
+      responseType: 'numpy-transfer-valid-counts',
+      value: [3, 2, 3],
+    });
+    const submitted = makeTransferEvent(3, 3, 'activity_submitted', {
+      sourceSnapshot: 'print("transfer")',
+      sourceSha256: 'd'.repeat(64),
+      responseEventIds: [legacyCounts.id, transferCounts.id],
+      assistance: { hintsRevealed: 0, codeRuns: 1 },
+    });
+    const replay = replayActivityAttempt([started, legacyCounts, transferCounts, submitted], attemptId);
+    assert.equal(replay.schemaVersion, 3);
+    assert.deepEqual(replay.responses.map((response) => response.value), [[2, 3], [3, 2, 3]]);
+    assert.equal(replay.submission?.id, submitted.id);
+  });
+
 });
