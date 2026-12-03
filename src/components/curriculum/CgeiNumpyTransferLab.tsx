@@ -392,7 +392,7 @@ export function CgeiNumpyTransferLab() {
   }, []);
 
   return (
-    <section className="mt-6 rounded-lg border border-brand-200 bg-white p-4" aria-labelledby="cgei-numpy-transfer-lab-title">
+    <section role="region" aria-labelledby="cgei-numpy-transfer-lab-title" className="mt-6 rounded-lg border border-brand-200 bg-white p-4">
       <h3 id="cgei-numpy-transfer-lab-title" className="text-sm font-semibold text-ink">{NUMPY_TRANSFER_ACTIVITY.title}</h3>
       <p className="mt-1 text-xs leading-relaxed text-muted">{NUMPY_TRANSFER_ACTIVITY.description}</p>
       <label htmlFor="cgei-numpy-transfer-source" className="mt-3 block text-xs font-semibold text-ink">Transfer code</label>
