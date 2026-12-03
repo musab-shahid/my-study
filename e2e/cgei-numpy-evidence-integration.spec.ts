@@ -98,6 +98,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText(/Entered values match: 2 and 3 valid months; means 8.00 mm and 8.33 mm/)).toBeVisible();
+    await expect(saveAttempt).toBeEnabled();
 
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
