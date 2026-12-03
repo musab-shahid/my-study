@@ -26,7 +26,6 @@ import { getDefaultReviewLog } from '@/lib/review-log';
 import { compareSchedulersOnLog } from '@/lib/fsrs-shadow-compare';
 import { countMasteredTopics } from '@/lib/attention';
 import { getSubjectColor } from '@/data/subject-colors';
-import { LearnerEvidenceDebugPanel } from '@/components/LearnerEvidenceDebugPanel';
 import {
   PageContainer,
   ScreenHeader,
@@ -225,7 +224,6 @@ return (
         <SubjectSelector value={activeSubject} onChange={handleSubjectChange} showAllOption />
       </div>
 
-      <LearnerEvidenceDebugPanel />
 
       {!hasContent ? (
         <Card className="p-8">
