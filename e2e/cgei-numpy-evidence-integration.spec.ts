@@ -101,13 +101,14 @@ test.describe('CGEI NumPy durable practical evidence', () => {
 
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
-    await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeEnabled();
     await expect.poll(async () => {
       const events = await readAttemptEvents(page);
       return events.some((event) => event.activityId === 'cgei-ds-a-52-numpy'
-        && event.kind === 'prediction_submitted');
+        && event.kind === 'code_executed'
+        && event.outcome === 'success');
     }).toBe(true);
+    await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Practical attempt saved', exact: true })).toBeDisabled();
     await expect(page.getByRole('status').filter({ hasText: /attempt saved/i })).toBeVisible();
 
     const events = await readAttemptEvents(page);
@@ -251,7 +252,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect(transfer).toContainText('Numerical checks match');
     await expect(save).toBeEnabled();
     await save.click();
-    await expect(save).toBeDisabled();
+    await expect(transfer.getByRole('button', { name: 'Transfer attempt saved', exact: true })).toBeDisabled();
 
     const events = await readAttemptEvents(page);
     const attemptEvents = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy-transfer');
