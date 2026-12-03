@@ -198,9 +198,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
-    const transferHeading = page.getByRole('heading', { name: 'NumPy transfer: new rainfall stations', exact: true });
-    await expect(transferHeading).toBeVisible();
-    const transfer = transferHeading.locator('..');
+    const transfer = page.getByRole('region', { name: 'NumPy transfer: new rainfall stations' });
+    await expect(transfer).toBeVisible();
     const save = transfer.getByRole('button', { name: 'Save transfer attempt', exact: true });
     const editor = transfer.getByLabel('Transfer code');
     const counts = transfer.getByLabel('Transfer valid-day counts (A, B, C)');
