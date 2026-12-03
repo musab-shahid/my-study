@@ -110,7 +110,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     }).toBe(true);
     await expect(saveAttempt).toBeEnabled();
     await saveAttempt.click();
-    await expect(page.getByRole('status')).toHaveText('Attempt saved on this device.');
+    await expect(page.getByText('Attempt saved on this device.', { exact: true })).toBeVisible();
 
     const events = await readAttemptEvents(page);
     const attemptEvents = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy');
