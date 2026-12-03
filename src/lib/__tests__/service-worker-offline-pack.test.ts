@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-type ResponseLike = { ok: boolean; clone: () => ResponseLike };
+type ResponseLike = { ok: boolean; headers: { get: (name: string) => string | null }; clone: () => ResponseLike };
 type SwHandler = (event: {
   data?: unknown;
   ports?: Array<{ postMessage: (value: unknown) => void }>;
@@ -34,6 +34,10 @@ function createHarness(
       return stores.get(name)?.get(key);
     },
     keys: async () => [...(stores.get(name)?.keys() ?? [])].map((url) => ({ url })),
+    delete: async (request: string | { url: string }) => {
+      const key = typeof request === 'string' ? new URL(request, 'https://app.test').href : request.url;
+      return stores.get(name)?.delete(key) ?? false;
+    },
   });
   const caches = {
     open: async (name: string) => {
@@ -69,8 +73,12 @@ function createHarness(
   return { handlers, stores, caches };
 }
 
-function response(ok = true): ResponseLike {
-  const value: ResponseLike = { ok, clone: () => value };
+function response(ok = true, contentType = 'application/javascript'): ResponseLike {
+  const value: ResponseLike = {
+    ok,
+    headers: { get: (name) => name.toLowerCase() === 'content-type' ? contentType : null },
+    clone: () => value,
+  };
   return value;
 }
 
@@ -114,13 +122,13 @@ describe('service worker explicit track offline packs', () => {
     assert.equal(replies.length, 1);
     const reply = replies[0] as { ok: boolean; cacheName: string; cachedCount: number };
     assert.equal(reply.ok, true);
-    assert.match(reply.cacheName, /^my-study-offline-pack-examprep-v4-fpsc-/);
+    assert.match(reply.cacheName, /^my-study-offline-pack-examprep-v3-fpsc-/);
     assert.equal(reply.cachedCount, 2);
     assert.equal(stores.get(reply.cacheName)?.size, 2);
   });
 
   it('rolls back a failed new pack without deleting the previous complete pack', async () => {
-    const oldName = 'my-study-offline-pack-examprep-v4-fpsc-100';
+    const oldName = 'my-study-offline-pack-examprep-v3-fpsc-100';
     const oldResponse = response();
     const { handlers, stores } = createHarness(async (url) => (
       url.endsWith('broken.js') ? response(false) : response()
@@ -140,7 +148,7 @@ describe('service worker explicit track offline packs', () => {
     assert.equal((replies[0] as { ok: boolean }).ok, false);
     assert.equal(stores.has(oldName), true);
     assert.equal(stores.get(oldName)?.get('https://app.test/assets/old-complete-pack.js'), oldResponse);
-    assert.equal([...stores.keys()].filter((name) => name.startsWith('my-study-offline-pack-examprep-v4-fpsc-')).length, 1);
+    assert.equal([...stores.keys()].filter((name) => name.startsWith('my-study-offline-pack-examprep-v3-fpsc-')).length, 1);
   });
 
   it('rejects foreign-origin and non-asset URLs without fetching or caching them', async () => {
@@ -169,7 +177,6 @@ describe('service worker explicit track offline packs', () => {
       'examprep-v2': {},
       'examprep-v2-pack-fpsc-10': {},
       'examprep-v3': {},
-      'examprep-v4': {},
       'my-study-offline-pack-examprep-v3-fpsc-20': {},
     });
     const activate = handlers.get('activate');
@@ -179,14 +186,38 @@ describe('service worker explicit track offline packs', () => {
     await Promise.all(lifetime);
 
     assert.deepEqual([...stores.keys()].sort(), [
-      'examprep-v4',
+      'examprep-v3',
       'my-study-offline-pack-examprep-v3-fpsc-20',
     ]);
   });
 
+  it('purges cached Python runtime responses without clearing the shell or saved offline packs', async () => {
+    const runtimeUrl = 'https://app.test/python-lab/pyodide/314.0.8/pyodide.mjs';
+    const appAssetUrl = 'https://app.test/assets/app-shell.js';
+    const savedPack = 'my-study-offline-pack-examprep-v3-fpsc-20';
+    const runtimeFallback = response();
+    const shellAsset = response();
+    const { handlers, stores } = createHarness(async () => response(), {
+      'examprep-v3': {
+        [runtimeUrl]: runtimeFallback,
+        [appAssetUrl]: shellAsset,
+      },
+      [savedPack]: { [appAssetUrl]: response() },
+    });
+    const activate = handlers.get('activate');
+    assert.ok(activate);
+    const lifetime: Promise<unknown>[] = [];
+    activate!({ waitUntil: (promise: Promise<unknown>) => lifetime.push(promise) });
+    await Promise.all(lifetime);
+
+    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl) ?? false, false);
+    assert.equal(stores.get('examprep-v3')?.get(appAssetUrl), shellAsset);
+    assert.equal(stores.has(savedPack), true);
+  });
+
   it('preserves explicitly saved packs from the previous build during activation', async () => {
     const oldPack = 'my-study-offline-pack-examprep-a1b2c3d4-fpsc-10';
-    const newShell = 'examprep-v4';
+    const newShell = 'examprep-v3';
     const { handlers, stores } = createHarness(async () => response(), {
       'examprep-a1b2c3d4': {},
       [oldPack]: { 'https://app.test/assets/old-build.js': response() },
@@ -221,7 +252,7 @@ describe('service worker explicit track offline packs', () => {
     const { handlers } = createHarness(
       async () => { throw new Error('offline'); },
       {
-        'my-study-offline-pack-examprep-v4-fpsc-20': {
+        'my-study-offline-pack-examprep-v3-fpsc-20': {
           'https://app.test/assets/fpsc-topics.js': packedAsset,
         },
       },
@@ -243,6 +274,25 @@ describe('service worker explicit track offline packs', () => {
 
     assert.equal(await responsePromise, packedAsset);
     await Promise.all(lifetime);
+  });
+
+  it('does not cache an HTML SPA fallback returned for a Python runtime URL', async () => {
+    const runtimeUrl = 'https://app.test/python-lab/pyodide/314.0.8/pyodide.mjs';
+    const htmlFallback = response(true, 'text/html; charset=utf-8');
+    const { handlers, stores } = createHarness(async () => htmlFallback);
+    const fetchHandler = handlers.get('fetch');
+    assert.ok(fetchHandler);
+    const lifetime: Promise<unknown>[] = [];
+    let responsePromise: Promise<ResponseLike> | undefined;
+    fetchHandler!({
+      request: { method: 'GET', url: runtimeUrl, mode: 'cors' },
+      respondWith: (promise: Promise<ResponseLike>) => { responsePromise = promise; },
+      waitUntil: (promise: Promise<unknown>) => lifetime.push(promise),
+    });
+
+    assert.equal(await responsePromise, htmlFallback);
+    await Promise.all(lifetime);
+    assert.equal(stores.get('examprep-v3')?.has(runtimeUrl) ?? false, false);
   });
 
 });
