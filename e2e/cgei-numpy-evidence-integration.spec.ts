@@ -102,6 +102,12 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
     await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save practical attempt', exact: true })).toBeEnabled();
+    await expect.poll(async () => {
+      const events = await readAttemptEvents(page);
+      return events.some((event) => event.activityId === 'cgei-ds-a-52-numpy'
+        && event.kind === 'prediction_submitted');
+    }).toBe(true);
     await expect(page.getByRole('status').filter({ hasText: /attempt saved/i })).toBeVisible();
 
     const events = await readAttemptEvents(page);
@@ -196,8 +202,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     const transfer = transferHeading.locator('..');
     const save = transfer.getByRole('button', { name: 'Save transfer attempt', exact: true });
     const editor = transfer.getByLabel('Transfer code');
-    const counts = transfer.getByLabel('Rainfall valid counts by station');
-    const means = transfer.getByLabel('Rainfall means by station in millimetres');
+    const counts = transfer.getByLabel('Transfer valid-day counts (A, B, C)');
+    const means = transfer.getByLabel('Transfer mean rainfall in millimetres (A, B, C)');
     const explanation = transfer.getByLabel('Interpretation and limitation');
     const run = transfer.getByRole('button', { name: 'Run', exact: true });
     const check = transfer.getByRole('button', { name: 'Check transfer calculations', exact: true });
