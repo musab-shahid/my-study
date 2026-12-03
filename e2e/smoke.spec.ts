@@ -1,6 +1,13 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('App shell & navigation', () => {
+  test('Progress does not expose internal practical evidence diagnostics to learners', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await page.goto('/progress');
+    await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible();
+    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toHaveCount(0);
+  });
+
   test('loads home and shows primary navigation labels', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible({ timeout: 20_000 });
