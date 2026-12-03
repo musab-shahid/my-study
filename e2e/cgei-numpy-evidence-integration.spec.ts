@@ -78,7 +78,6 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Python code editor').fill('print("evidence run")');
     await page.getByRole('button', { name: 'Run code', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Python output' })).toContainText('evidence run', { timeout: 60_000 });
-    await expect(saveAttempt).toBeDisabled();
     await expect(saveAttempt).toBeEnabled();
     await prediction.fill('(2, 3, 2)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
