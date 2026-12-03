@@ -132,6 +132,7 @@ export function CgeiNumpyLab() {
   const [rainfallMeans, setRainfallMeans] = useState('');
   const [rainfallInterpretation, setRainfallInterpretation] = useState('');
   const [rainfallFeedback, setRainfallFeedback] = useState('');
+  const [rainfallCheckPassed, setRainfallCheckPassed] = useState(false);
   const [attemptId, setAttemptId] = useState('');
   const [evidenceReady, setEvidenceReady] = useState(false);
   const [attemptSaved, setAttemptSaved] = useState(false);
@@ -188,9 +189,12 @@ export function CgeiNumpyLab() {
 
   const recordExecutionEvent = (event: Extract<NewActivityEvidenceEvent, { kind: 'code_executed' }>) => {
     void recordEvent(event).then(async () => {
-      lastExecutedSourceHashRef.current = event.sourceSha256;
       codeRunCountRef.current += 1;
-      setHasExecuted(await sha256Text(sourceRef.current) === event.sourceSha256);
+      const isCurrentSuccessfulRun = event.outcome === 'success'
+        && await sha256Text(sourceRef.current) === event.sourceSha256;
+      lastExecutedSourceHashRef.current = isCurrentSuccessfulRun ? event.sourceSha256 : null;
+      setHasExecuted(isCurrentSuccessfulRun);
+      if (!isCurrentSuccessfulRun) setRainfallCheckPassed(false);
     }).catch((error: unknown) => {
       setEvidenceError(error instanceof Error ? error.message : 'Code execution provenance could not be saved.');
     });
@@ -224,7 +228,7 @@ export function CgeiNumpyLab() {
     const counts = rainfallCounts.split(/[,\\s]+/).filter(Boolean).map(Number);
     const means = rainfallMeans.split(/[,\\s]+/).filter(Boolean).map(Number);
     if (!prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).'
-        || !predictionEvidenceSaved || !hasExecuted
+        || !predictionEvidenceSaved || !hasExecuted || !rainfallCheckPassed
         || !diagnosis.trim() || counts.length !== 2 || counts.some((value) => !Number.isSafeInteger(value) || value < 0)
         || means.length !== 2 || means.some((value) => !Number.isFinite(value))
         || !rainfallInterpretation.trim() || !shapeAxisRationale.trim()
@@ -496,6 +500,9 @@ export function CgeiNumpyLab() {
 
   const stop = () => {
     generationRef.current += 1;
+    lastExecutedSourceHashRef.current = null;
+    setHasExecuted(false);
+    setRainfallCheckPassed(false);
     runnerRef.current?.dispose();
     runnerRef.current = null;
     setStatus('idle');
@@ -505,6 +512,9 @@ export function CgeiNumpyLab() {
 
   const run = async () => {
     if (status === 'running') return;
+    lastExecutedSourceHashRef.current = null;
+    setHasExecuted(false);
+    setRainfallCheckPassed(false);
     const runSource = source;
     const runStartedAt = Date.now();
     const generation = ++generationRef.current;
@@ -632,8 +642,10 @@ export function CgeiNumpyLab() {
       && means.every(Number.isFinite)
       && Math.abs(means[0] - 8) <= 0.01
       && Math.abs(means[1] - (25 / 3)) <= 0.01;
-    setRainfallFeedback(countsMatch && meansMatch
-      ? 'Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.'
+    const passed = countsMatch && meansMatch;
+    setRainfallCheckPassed(passed);
+    setRainfallFeedback(passed
+      ? 'Entered values match: 2 and 3 valid months; means 8.00 mm and 8.33 mm. This checks the reported numbers, not the code method.'
       : 'Not yet. Recheck the mask for both NaN and -9999, then divide each station total by its own valid-observation count.');
   };
 
@@ -706,6 +718,9 @@ export function CgeiNumpyLab() {
           sourceRef.current = event.target.value;
           dirtyRef.current = true;
           setSource(event.target.value);
+          lastExecutedSourceHashRef.current = null;
+          setHasExecuted(false);
+          setRainfallCheckPassed(false);
         }}
         className="mt-2 min-h-[24rem] w-full resize-y rounded-lg border border-slate-300 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
       />
@@ -823,7 +838,7 @@ export function CgeiNumpyLab() {
           aria-label="Rainfall valid counts by station"
           disabled={attemptSaved}
           value={rainfallCounts}
-          onChange={(event) => { setRainfallCounts(event.target.value); setRainfallFeedback(''); persistResponseDraft({ rainfallCounts: event.target.value }); }}
+          onChange={(event) => { setRainfallCounts(event.target.value); setRainfallFeedback(''); setRainfallCheckPassed(false); persistResponseDraft({ rainfallCounts: event.target.value }); }}
           placeholder="Two counts, e.g. 2, 3"
           rows={1}
           className="mt-1 w-full resize-y rounded border border-border bg-white p-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
@@ -834,7 +849,7 @@ export function CgeiNumpyLab() {
           aria-label="Rainfall means by station in millimetres"
           disabled={attemptSaved}
           value={rainfallMeans}
-          onChange={(event) => { setRainfallMeans(event.target.value); setRainfallFeedback(''); persistResponseDraft({ rainfallMeans: event.target.value }); }}
+          onChange={(event) => { setRainfallMeans(event.target.value); setRainfallFeedback(''); setRainfallCheckPassed(false); persistResponseDraft({ rainfallMeans: event.target.value }); }}
           placeholder="Two means, e.g. 8, 8.33"
           rows={1}
           className="mt-1 w-full resize-y rounded border border-border bg-white p-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
@@ -852,13 +867,13 @@ export function CgeiNumpyLab() {
           rows={3}
           className="mt-1 w-full resize-y rounded border border-border bg-white p-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         />
-        <p className="mt-2 text-xs leading-relaxed text-muted">The numerical check is formative arithmetic feedback only. Written scientific reasoning is not automatically graded and does not update mastery or certify proficiency. Unsubmitted response drafts are saved on this device; submitted responses become immutable practical evidence.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">The check compares your entered numbers with expected results; it does not inspect your Python code or verify its method. Written scientific reasoning is not automatically graded and does not update mastery or certify proficiency. Unsubmitted response drafts are saved on this device; submitted responses become immutable practical evidence.</p>
       </section>
 
       <section className="mt-3 rounded-lg border border-brand-200 bg-white p-3" aria-labelledby="cgei-numpy-evidence-title">
         <h3 id="cgei-numpy-evidence-title" className="text-sm font-semibold text-ink">Save your practical attempt</h3>
         <p className="mt-1 text-xs leading-relaxed text-muted">Saving records the code snapshot, prediction, hints, execution provenance and seven written responses as a local append-only attempt. It does not assign a score or update mastery. You can reload this page and continue an unfinished attempt on this device.</p>
-        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId || !prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).' || !predictionEvidenceSaved || !hasExecuted} className="mt-3">
+        <Button type="button" onClick={savePracticalAttempt} disabled={!evidenceReady || attemptSaved || !attemptId || !prediction.trim() || predictionFeedback !== 'Correct: (time, latitude, longitude) = (2, 2, 3).' || !predictionEvidenceSaved || !hasExecuted || !rainfallCheckPassed} className="mt-3">
           {attemptSaved ? 'Practical attempt saved' : 'Save practical attempt'}
         </Button>
         <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">{!evidenceReady ? 'Preparing local attempt evidence…' : attemptSaved ? 'Attempt saved on this device.' : evidenceError || 'Attempt is not yet submitted.'}</p>
