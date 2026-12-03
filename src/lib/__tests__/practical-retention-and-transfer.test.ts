@@ -151,7 +151,57 @@ describe('practical delayed retention and transfer', () => {
     const stats = computePracticalTransferStats(events, [pair, pair], 1);
     assert.equal(stats.observations, 2);
     assert.equal(stats.independentLeaningOnTransfer, 2);
-    assert.equal(stats.observations, new Set(['xfer1', 'xfer2']).size);
+    assert.deepEqual(
+      stats.observationDetails.map(({ sourceAttemptId, transferAttemptId }) => ({
+        sourceAttemptId,
+        transferAttemptId,
+      })),
+      [
+        { sourceAttemptId: 'src2', transferAttemptId: 'xfer1' },
+        { sourceAttemptId: 'src2', transferAttemptId: 'xfer2' },
+      ],
+    );
+  });
+
+  it('uses the latest strictly earlier source and includes the exact minimum-delay boundary', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src-old', sourceActivityId, 0),
+      ...independentAttempt('src-latest', sourceActivityId, 4 * day),
+      ...independentAttempt('src-future', sourceActivityId, 6 * day),
+      ...independentAttempt('xfer-boundary', transferActivityId, 5 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      1,
+    );
+    assert.equal(stats.observations, 1);
+    assert.equal(stats.observationDetails[0].sourceAttemptId, 'src-latest');
+    assert.equal(stats.observationDetails[0].transferAttemptId, 'xfer-boundary');
+    assert.equal(stats.observationDetails[0].delayDays, 1);
+  });
+
+  it('breaks equal-time source ties deterministically by attempt ID', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src-z', sourceActivityId, 0),
+      ...independentAttempt('src-a', sourceActivityId, 0),
+      ...independentAttempt('xfer1', transferActivityId, 2 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      1,
+    );
+    assert.equal(stats.observations, 1);
+    assert.equal(stats.observationDetails[0].sourceAttemptId, 'src-a');
   });
 
   it('ignores assisted transfer attempts', () => {
