@@ -92,7 +92,7 @@ test.describe('CGEI NumPy learning sequence', () => {
     await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
-    await expect(page.getByText('Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Entered values match: 2 and 3 valid months; means 8.00 mm and 8.33 mm/)).toBeVisible();
   });
 
   test('requires checked rainfall calculations before saving the source practical attempt', async ({ page }) => {
