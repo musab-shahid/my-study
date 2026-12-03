@@ -58,7 +58,7 @@ The helper reports the number of attempt-pair observations separately from the n
 
 The structural NumPy assessment checklist is not an assessment validation study. Its human-review-required item deliberately remains unresolved.
 
-The `LearnerEvidenceDebugPanel` is currently rendered on the ordinary Progress screen. It is therefore **not author-only or access-controlled**, despite its “private” label. Until a proper author/developer access boundary exists, product copy and documentation must not describe it as private. Its technical summary should not be mistaken for learner-facing feedback or a validated recommendation.
+The `LearnerEvidenceDebugPanel` is no longer mounted on the ordinary learner Progress screen. The component remains in the codebase for possible future author/developer tooling, but it has no learner-facing route or authorization boundary and must not be exposed again until that boundary is designed and tested. Its technical summary is not learner-facing feedback or a validated recommendation.
 
 ## Evidence-centered design contract for future claims
 
