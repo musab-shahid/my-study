@@ -136,6 +136,120 @@ describe('practical delayed retention and transfer', () => {
     assert.match(stats.note, /Not a mastery/);
   });
 
+  it('counts each transfer attempt once against its latest qualifying source attempt', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src1', sourceActivityId, 0),
+      ...independentAttempt('src2', sourceActivityId, 5 * day),
+      ...independentAttempt('xfer1', transferActivityId, 7 * day),
+      ...independentAttempt('xfer2', transferActivityId, 9 * day),
+    ];
+    const pair = { sourceActivityId, transferActivityId };
+
+    const stats = computePracticalTransferStats(events, [pair, pair], 1);
+    assert.equal(stats.observations, 2);
+    assert.equal(stats.independentLeaningOnTransfer, 2);
+    assert.deepEqual(
+      stats.observationDetails.map(({ sourceAttemptId, transferAttemptId }) => ({
+        sourceAttemptId,
+        transferAttemptId,
+      })),
+      [
+        { sourceAttemptId: 'src2', transferAttemptId: 'xfer1' },
+        { sourceAttemptId: 'src2', transferAttemptId: 'xfer2' },
+      ],
+    );
+  });
+
+  it('uses the latest strictly earlier source and includes the exact minimum-delay boundary', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src-old', sourceActivityId, 0),
+      ...independentAttempt('src-latest', sourceActivityId, 4 * day),
+      ...independentAttempt('src-future', sourceActivityId, 6 * day),
+      ...independentAttempt('xfer-boundary', transferActivityId, 5 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      1,
+    );
+    assert.equal(stats.observations, 1);
+    assert.equal(stats.observationDetails[0].sourceAttemptId, 'src-latest');
+    assert.equal(stats.observationDetails[0].transferAttemptId, 'xfer-boundary');
+    assert.equal(stats.observationDetails[0].delayDays, 1);
+  });
+
+  it('counts a transfer attempt once even when distinct configured pairs qualify it', () => {
+    const sourceA = 'cgei-ds-a-52-numpy';
+    const sourceB = 'cgei-ds-a-53-functions';
+    const transfer = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('source-a', sourceA, 0),
+      ...independentAttempt('source-b', sourceB, 0),
+      ...independentAttempt('transfer-one', transfer, 2 * 86_400_000),
+    ];
+
+    const stats = computePracticalTransferStats(events, [
+      { sourceActivityId: sourceA, transferActivityId: transfer },
+      { sourceActivityId: sourceB, transferActivityId: transfer },
+    ]);
+
+    assert.equal(stats.observations, 2);
+    assert.equal(stats.independentLeaningOnTransfer, 1);
+    assert.deepEqual(
+      stats.observationDetails.map(({ sourceActivityId, transferAttemptId }) => ({
+        sourceActivityId,
+        transferAttemptId,
+      })),
+      [
+        { sourceActivityId: sourceA, transferAttemptId: 'transfer-one' },
+        { sourceActivityId: sourceB, transferAttemptId: 'transfer-one' },
+      ],
+    );
+  });
+
+  it('does not treat simultaneous source and transfer submissions as preceding', () => {
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('source-same-time', sourceActivityId, 0),
+      ...independentAttempt('transfer-same-time', transferActivityId, 0),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      0,
+    );
+    assert.equal(stats.observations, 0);
+    assert.deepEqual(stats.observationDetails, []);
+  });
+
+  it('breaks equal-time source ties deterministically by attempt ID', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src-z', sourceActivityId, 0),
+      ...independentAttempt('src-a', sourceActivityId, 0),
+      ...independentAttempt('xfer1', transferActivityId, 2 * day),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      1,
+    );
+    assert.equal(stats.observations, 1);
+    assert.equal(stats.observationDetails[0].sourceAttemptId, 'src-a');
+  });
+
   it('ignores assisted transfer attempts', () => {
     const day = 86_400_000;
     const events = [
