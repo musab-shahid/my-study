@@ -107,8 +107,10 @@ test.describe('CGEI NumPy durable practical evidence', () => {
         && event.kind === 'code_executed'
         && event.outcome === 'success');
     }).toBe(true);
-    await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
-    await expect(page.getByRole('button', { name: /practical attempt/i })).toBeDisabled();
+    const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
+    await expect(saveAttempt).toBeEnabled();
+    await saveAttempt.click();
+    await expect(page.getByRole('button', { name: 'Practical attempt saved', exact: true })).toBeDisabled();
     await expect(page.getByRole('status').filter({ hasText: /attempt saved/i })).toBeVisible();
 
     const events = await readAttemptEvents(page);
