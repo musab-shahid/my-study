@@ -44,7 +44,10 @@ export interface TransferObservation {
 }
 
 export interface PracticalTransferStats {
+  /** One transfer attempt matched to one unique configured source/transfer pair. */
   observations: number;
+  /** Attempt-level details, including the selected latest qualifying source attempt. */
+  observationDetails: TransferObservation[];
   independentLeaningOnTransfer: number;
   uniqueSourceActivities: number;
   uniqueTransferActivities: number;
@@ -127,6 +130,7 @@ export function computePracticalTransferStats(
   if (!Number.isFinite(minDelayDays) || minDelayDays < 0) {
     throw new RangeError('minDelayDays must be a finite non-negative number.');
   }
+
   const signals = signalsFromEvents(events);
   const independentByActivity = new Map<string, PracticalCompetenceSignal[]>();
   for (const signal of signals) {
@@ -136,43 +140,78 @@ export function computePracticalTransferStats(
     independentByActivity.set(signal.activityId, list);
   }
 
-  const observations: TransferObservation[] = [];
-  const sourceActivities = new Set<string>();
-  const transferActivities = new Set<string>();
-  const minDelayMs = minDelayDays * DAY_MS;
-
-  for (const pair of pairs) {
-    const sources = independentByActivity.get(pair.sourceActivityId) ?? [];
-    const transfers = independentByActivity.get(pair.transferActivityId) ?? [];
-    for (const source of sources) {
-      const sourceEvents = events.filter((e) => e.attemptId === source.attemptId);
-      const sourceAt = Math.max(...sourceEvents.map((e) => e.occurredAt));
-      for (const transfer of transfers) {
-        const transferEvents = events.filter((e) => e.attemptId === transfer.attemptId);
-        const transferAt = Math.max(...transferEvents.map((e) => e.occurredAt));
-        if (transferAt - sourceAt < minDelayMs) continue;
-        observations.push({
-          sourceActivityId: pair.sourceActivityId,
-          transferActivityId: pair.transferActivityId,
-          sourceAttemptId: source.attemptId,
-          transferAttemptId: transfer.attemptId,
-          sourceOccurredAt: sourceAt,
-          transferOccurredAt: transferAt,
-          delayDays: (transferAt - sourceAt) / DAY_MS,
-          transferIndependentLeaning: true,
-        });
-        sourceActivities.add(pair.sourceActivityId);
-        transferActivities.add(pair.transferActivityId);
-      }
+  // A submitted attempt is the observation timestamp. Do not use its first
+  // event or a later unrelated event: the comparison is between submissions.
+  const submittedAtByAttempt = new Map<string, number>();
+  for (const event of events) {
+    if (event.kind === 'activity_submitted' && Number.isFinite(event.occurredAt)) {
+      submittedAtByAttempt.set(event.attemptId, event.occurredAt);
     }
   }
 
+  // A repeated configuration row must not multiply the same transfer attempt.
+  // The unit is one transfer attempt × one unique configured activity pair.
+  const uniquePairs = new Map<string, TransferActivityPair>();
+  for (const pair of pairs) {
+    const key = JSON.stringify([pair.sourceActivityId, pair.transferActivityId]);
+    if (!uniquePairs.has(key)) uniquePairs.set(key, pair);
+  }
+
+  const observations: TransferObservation[] = [];
+  const minDelayMs = minDelayDays * DAY_MS;
+  const compareAttemptIds = (left: string, right: string) => (
+    left < right ? -1 : left > right ? 1 : 0
+  );
+
+  for (const pair of uniquePairs.values()) {
+    const sources = (independentByActivity.get(pair.sourceActivityId) ?? [])
+      .filter((source) => submittedAtByAttempt.has(source.attemptId));
+    const transfers = (independentByActivity.get(pair.transferActivityId) ?? [])
+      .filter((transfer) => submittedAtByAttempt.has(transfer.attemptId))
+      .sort((left, right) => (
+        submittedAtByAttempt.get(left.attemptId)! - submittedAtByAttempt.get(right.attemptId)!
+        || compareAttemptIds(left.attemptId, right.attemptId)
+      ));
+
+    for (const transfer of transfers) {
+      const transferAt = submittedAtByAttempt.get(transfer.attemptId)!;
+      const latestQualifyingSource = sources
+        .filter((source) => {
+          if (source.attemptId === transfer.attemptId) return false;
+          const sourceAt = submittedAtByAttempt.get(source.attemptId)!;
+          const delay = transferAt - sourceAt;
+          return delay > 0 && delay >= minDelayMs;
+        })
+        .sort((left, right) => (
+          submittedAtByAttempt.get(right.attemptId)! - submittedAtByAttempt.get(left.attemptId)!
+          || compareAttemptIds(left.attemptId, right.attemptId)
+        ))[0];
+
+      if (!latestQualifyingSource) continue;
+      const sourceAt = submittedAtByAttempt.get(latestQualifyingSource.attemptId)!;
+      observations.push({
+        sourceActivityId: pair.sourceActivityId,
+        transferActivityId: pair.transferActivityId,
+        sourceAttemptId: latestQualifyingSource.attemptId,
+        transferAttemptId: transfer.attemptId,
+        sourceOccurredAt: sourceAt,
+        transferOccurredAt: transferAt,
+        delayDays: (transferAt - sourceAt) / DAY_MS,
+        transferIndependentLeaning: true,
+      });
+    }
+  }
+
+  const sourceActivities = new Set(observations.map((observation) => observation.sourceActivityId));
+  const transferActivities = new Set(observations.map((observation) => observation.transferActivityId));
+
   return {
     observations: observations.length,
+    observationDetails: observations,
     independentLeaningOnTransfer: observations.length,
     uniqueSourceActivities: sourceActivities.size,
     uniqueTransferActivities: transferActivities.size,
-    note: 'Counts independent-leaning submissions on a transfer activity that follow an independent-leaning submission on a source activity. Not a mastery or causal claim.',
+    note: 'Counts one transfer attempt per unique configured activity pair, matched to the latest qualifying earlier independent-leaning source attempt. The unit is an attempt-pair observation, not an independent learner; it is not a mastery or causal claim.',
   };
 }
 
