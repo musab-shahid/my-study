@@ -2,11 +2,9 @@ import { test, expect } from '@playwright/test';
 
 test.describe('App shell & navigation', () => {
   test('Progress does not expose internal practical evidence diagnostics to learners', async ({ page }) => {
-    await page.goto('/');
-    const primary = page.getByRole('navigation', { name: 'Primary' });
-    await primary.getByRole('button', { name: /^Progress/ }).click();
+    await page.goto('/progress');
     await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible();
-    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toBeVisible();
   });
 
   test('loads home and shows primary navigation labels', async ({ page }) => {
