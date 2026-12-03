@@ -233,7 +233,7 @@ export function CgeiNumpyLab() {
         || means.length !== 2 || means.some((value) => !Number.isFinite(value))
         || !rainfallInterpretation.trim() || !shapeAxisRationale.trim()
         || !missingnessRationale.trim() || !reproducibilityRationale.trim() || !source.trim()) {
-      setEvidenceError('Check a non-empty shape prediction, run the current code draft, and complete all seven written responses before saving the attempt.');
+      setEvidenceError('Check a non-empty shape prediction, run the current code draft, verify the rainfall calculations, and complete all seven written responses before saving the attempt.');
       return;
     }
     submissionInFlightRef.current = true;
