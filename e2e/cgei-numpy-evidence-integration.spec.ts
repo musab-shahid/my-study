@@ -68,6 +68,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await openNumpyLab(page);
 
     const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
+
     await expect(saveAttempt).toBeDisabled();
     const prediction = page.getByLabel('Predicted temperature shape');
     await prediction.fill('(2, 2, 3)');
@@ -85,6 +86,12 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await expect(saveAttempt).toBeEnabled();
+    await expect.poll(async () => {
+      const events = await readAttemptEvents(page);
+      const predictions = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy'
+        && event.kind === 'prediction_submitted');
+      return predictions.at(-1)?.response;
+    }).toBe('(2, 2, 3)');
 
     const diagnosis = 'The trailing dimensions 3 and 4 differ and neither is 1.';
     const shapeAxisRationale = 'The first axis indexes time, so axis 0 is the time dimension; latitude and longitude remain.';
@@ -95,14 +102,21 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Shape and time-axis reasoning').fill(shapeAxisRationale);
     await page.getByLabel('Missing-value and denominator reasoning').fill(missingnessRationale);
     await page.getByLabel('Seeded reproducibility reasoning').fill(reproducibilityRationale);
-    await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
-    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByLabel('Transfer valid-day counts (A, B, C)').fill('2, 3');
+    await page.getByLabel('Transfer mean rainfall in millimetres (A, B, C)').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
 
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
-    await page.getByRole('button', { name: 'Save practical attempt', exact: true }).click();
-    await expect(page.getByRole('status').filter({ hasText: /attempt saved/i })).toBeVisible();
+    await expect.poll(async () => {
+      const events = await readAttemptEvents(page);
+      return events.some((event) => event.activityId === 'cgei-ds-a-52-numpy'
+        && event.kind === 'code_executed'
+        && event.outcome === 'success');
+    }).toBe(true);
+    await expect(saveAttempt).toBeEnabled();
+    await saveAttempt.click();
+    await expect(page.getByText('Attempt saved on this device.', { exact: true })).toBeVisible();
 
     const events = await readAttemptEvents(page);
     const attemptEvents = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy');
@@ -139,7 +153,7 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     expect(submissions[0].sourceSnapshot).toBe(submittedSource);
     expect(submissions[0].responseEventIds).toHaveLength(7);
     expect(attemptEvents.every((event) => event.activityVersion === 2)).toBe(true);
-    expect(attemptEvents.every((event) => event.schemaVersion === 2)).toBe(true);
+    expect(attemptEvents.every((event) => event.schemaVersion === 3)).toBe(true);
     expect(submissions[0]).not.toHaveProperty('score');
     expect(submissions[0]).not.toHaveProperty('mastery');
 
@@ -186,5 +200,85 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     const events = await readAttemptEvents(page);
     expect(events.filter((event) => event.kind === 'activity_submitted')).toHaveLength(0);
   });
+
+  test('requires a successful current run and checked rainfall results before transfer submission', async ({ page }) => {
+    await seedCgeiWorkspace(page);
+    await openNumpyLab(page);
+
+    const transfer = page.getByRole('region', { name: 'NumPy transfer: new rainfall stations' });
+    await expect(transfer).toBeVisible();
+    const save = transfer.getByRole('button', { name: 'Save transfer attempt', exact: true });
+    const editor = transfer.getByLabel('Transfer code');
+    const counts = transfer.getByLabel('Transfer valid-day counts (A, B, C)');
+    const means = transfer.getByLabel('Transfer mean rainfall in millimetres (A, B, C)');
+    const explanation = transfer.getByLabel('Interpretation and limitation');
+    const run = transfer.getByRole('button', { name: 'Run', exact: true });
+    const check = transfer.getByRole('button', { name: 'Check transfer calculations', exact: true });
+
+    const validCode = [
+      'import numpy as np',
+      'rainfall = np.array([[5.0, np.nan, 12.0, 8.0], [np.nan, 3.0, -9999, 7.0], [9.0, 4.0, 6.0, np.nan]])',
+      'valid = ~np.isnan(rainfall) & (rainfall != -9999)',
+      'counts = valid.sum(axis=1)',
+      'means = np.where(valid, rainfall, 0).sum(axis=1) / counts',
+      'print("counts", counts.tolist())',
+      'print("means", means.tolist())',
+    ].join('\n');
+
+    await expect(save).toBeDisabled();
+    await editor.fill(validCode);
+    await run.click();
+    await expect(transfer).toContainText('counts [3, 2, 3]', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+
+    await counts.fill('3, 3, 3');
+    await means.fill('8.33, 5, 6.33');
+    await check.click();
+    await expect(transfer).toContainText('Not yet');
+    await expect(save).toBeDisabled();
+
+    await counts.fill('3, 2, 3');
+    await means.fill('8.33, 5, 6.33');
+    await check.click();
+    await expect(transfer).toContainText('Numerical checks match');
+    await expect(save).toBeDisabled();
+    await explanation.fill('Each station mean uses its own valid-day denominator; four days are too short to describe seasonal rainfall.');
+
+    await expect(save).toBeEnabled();
+    await editor.fill('raise ValueError("intentional transfer failure")');
+    await expect(save).toBeDisabled();
+    await run.click();
+    await expect(transfer).toContainText('intentional transfer failure', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+
+    await editor.fill(validCode);
+    await run.click();
+    await expect(transfer).toContainText('counts [3, 2, 3]', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+    await check.click();
+    await expect(transfer).toContainText('Numerical checks match');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(transfer.getByRole('button', { name: 'Transfer attempt saved', exact: true })).toBeDisabled();
+
+    const events = await readAttemptEvents(page);
+    const attemptEvents = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy-transfer');
+    const executions = attemptEvents.filter((event) => event.kind === 'code_executed');
+    expect(executions.map((event) => event.outcome)).toEqual(['success', 'error', 'success']);
+    const responses = attemptEvents.filter((event) => event.kind === 'response_submitted');
+    expect(responses.map((event) => event.responseType).sort()).toEqual([
+      'numpy-transfer-means',
+      'numpy-transfer-valid-counts',
+      'rainfall-interpretation',
+    ]);
+    expect(responses.find((event) => event.responseType === 'numpy-transfer-valid-counts')?.value).toEqual([3, 2, 3]);
+    expect(responses.find((event) => event.responseType === 'numpy-transfer-means')?.value).toEqual([8.33, 5, 6.33]);
+    const submissions = attemptEvents.filter((event) => event.kind === 'activity_submitted');
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0].responseEventIds).toHaveLength(3);
+    expect(submissions[0].sourceSnapshot).toBe(validCode);
+    expect(submissions[0].activityVersion).toBe(2);
+  });
+
 
 });

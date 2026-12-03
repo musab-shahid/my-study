@@ -55,23 +55,35 @@ async function main() {
     }),
   ];
   const transfer = [
-    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 0, 'activity_started', 3 * day),
-    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 1, 'code_executed', 3 * day + 1000, {
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 0, 'activity_started', 3 * day), schemaVersion: 3 },
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 1, 'code_executed', 3 * day + 1000, {
       sourceSha256: 'b'.repeat(64),
       outcome: 'success',
       durationMs: 40,
       runtimeVersion: 'smoke',
-    }),
-    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2, 'response_submitted', 3 * day + 1500, {
-      responseType: 'missingness-rationale',
-      value: 'used a mask for missing values',
-    }),
-    event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 3, 'activity_submitted', 3 * day + 2000, {
+    }), schemaVersion: 3 },
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 2, 'response_submitted', 3 * day + 1500, {
+      responseType: 'numpy-transfer-valid-counts',
+      value: [3, 2, 3],
+    }), schemaVersion: 3 },
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 3, 'response_submitted', 3 * day + 1600, {
+      responseType: 'numpy-transfer-means',
+      value: [8.33, 5, 6.33],
+    }), schemaVersion: 3 },
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 4, 'response_submitted', 3 * day + 1700, {
+      responseType: 'rainfall-interpretation',
+      value: 'Each station uses its own valid-day denominator.',
+    }), schemaVersion: 3 },
+    { ...event('xfer1', NUMPY_TRANSFER_ACTIVITY.activityId, 5, 'activity_submitted', 3 * day + 2000, {
       sourceSnapshot: 'print(2)',
       sourceSha256: 'b'.repeat(64),
-      responseEventIds: [createActivityEvidenceEventId('xfer1', 2)],
+      responseEventIds: [
+        createActivityEvidenceEventId('xfer1', 2),
+        createActivityEvidenceEventId('xfer1', 3),
+        createActivityEvidenceEventId('xfer1', 4),
+      ],
       assistance: { hintsRevealed: 0, codeRuns: 1 },
-    }),
+    }), schemaVersion: 3 },
   ];
   await log.appendMany([...source, ...transfer]);
   const events = await log.getAll();
