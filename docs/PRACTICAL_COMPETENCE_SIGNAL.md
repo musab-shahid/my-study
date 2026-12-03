@@ -48,7 +48,9 @@ The helper must not be interpreted as a retention rate or forgetting curve. A de
 
 `CgeiNumpyTransferLab` is a real second task, not merely a stub. It changes the rainfall data and missingness pattern and records its own evidence. However, it is still a narrow pilot. Numerical answer checks do not validate the submitted method, and a written interpretation is not yet scored against a reviewed rubric.
 
-The current `computePracticalTransferStats` implementation also has a known counting defect: it pairs every eligible source attempt with every eligible transfer attempt and does not deduplicate repeated configured pairs. This can inflate the observation count. The intended observation unit must be stated explicitly as **one qualifying transfer attempt × one unique configured source/transfer activity pair**, linked to the latest qualifying preceding source attempt. This unit is not an independent learner. The evidence envelope does not currently provide a validated learner-level sampling frame, so these counts must not be reported as learner-level rates or independent sample sizes.
+The transfer-observation calculation is being corrected to use an explicit attempt-level unit: **one qualifying transfer attempt × one unique configured source/transfer activity pair**. Repeated configuration rows are deduplicated. Each transfer attempt is linked to the latest qualifying source submission that occurred strictly earlier and meets the configured minimum delay (the delay boundary is inclusive); equal-time source attempts use a deterministic attempt-ID tie-break. This avoids the previous Cartesian over-counting of every eligible source attempt against every transfer attempt.
+
+This unit is not an independent learner. The evidence envelope does not currently provide a validated learner-level sampling frame, so these counts must not be reported as learner-level rates, independent sample sizes, or population estimates. The calculation remains descriptive and inherits the limitations of the underlying unvalidated assistance heuristic and lack of method-level correctness scoring.
 
 ### Learner summary and recommendations
 
