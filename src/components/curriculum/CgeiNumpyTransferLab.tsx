@@ -421,7 +421,7 @@ export function CgeiNumpyTransferLab() {
       <pre className="mt-2 min-h-12 whitespace-pre-wrap rounded bg-slate-950 p-3 font-mono text-xs text-slate-100">{stdout || 'Run to see output.'}</pre>
       {stderr ? <pre className="mt-2 whitespace-pre-wrap rounded bg-slate-950 p-3 font-mono text-xs text-danger-100">{stderr}</pre> : null}
       <p className="mt-1 text-xs text-muted" role="status">{hasExecuted ? 'The current code ran successfully. Edit and run again to refresh its execution evidence.' : 'Run the current code successfully to record an execution attempt.'}</p>
-      <section className="mt-3 rounded border border-border bg-slate-50 p-3" aria-labelledby="cgei-numpy-transfer-check-title">
+      <section className="mt-3 rounded border border-border bg-surface-muted p-3" aria-labelledby="cgei-numpy-transfer-check-title">
         <h4 id="cgei-numpy-transfer-check-title" className="text-xs font-semibold text-ink">Check your numerical results</h4>
         <p className="mt-1 text-xs text-muted">Enter the valid-day counts and means produced by your code, in station order A, B, C.</p>
         <label htmlFor="cgei-numpy-transfer-counts" className="mt-3 block text-xs font-medium text-ink">Transfer valid-day counts (A, B, C)</label>
