@@ -86,6 +86,12 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await expect(saveAttempt).toBeEnabled();
+    await expect.poll(async () => {
+      const events = await readAttemptEvents(page);
+      const predictions = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy'
+        && event.kind === 'prediction_submitted');
+      return predictions.at(-1)?.response;
+    }).toBe('(2, 2, 3)');
 
     const diagnosis = 'The trailing dimensions 3 and 4 differ and neither is 1.';
     const shapeAxisRationale = 'The first axis indexes time, so axis 0 is the time dimension; latitude and longitude remain.';
