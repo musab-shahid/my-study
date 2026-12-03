@@ -136,6 +136,24 @@ describe('practical delayed retention and transfer', () => {
     assert.match(stats.note, /Not a mastery/);
   });
 
+  it('counts each transfer attempt once against its latest qualifying source attempt', () => {
+    const day = 86_400_000;
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('src1', sourceActivityId, 0),
+      ...independentAttempt('src2', sourceActivityId, 5 * day),
+      ...independentAttempt('xfer1', transferActivityId, 7 * day),
+      ...independentAttempt('xfer2', transferActivityId, 9 * day),
+    ];
+    const pair = { sourceActivityId, transferActivityId };
+
+    const stats = computePracticalTransferStats(events, [pair, pair], 1);
+    assert.equal(stats.observations, 2);
+    assert.equal(stats.independentLeaningOnTransfer, 2);
+    assert.equal(stats.observations, new Set(['xfer1', 'xfer2']).size);
+  });
+
   it('ignores assisted transfer attempts', () => {
     const day = 86_400_000;
     const events = [
