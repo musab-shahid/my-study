@@ -204,11 +204,12 @@ export function computePracticalTransferStats(
 
   const sourceActivities = new Set(observations.map((observation) => observation.sourceActivityId));
   const transferActivities = new Set(observations.map((observation) => observation.transferActivityId));
+  const independentTransferAttempts = new Set(observations.map((observation) => observation.transferAttemptId));
 
   return {
     observations: observations.length,
     observationDetails: observations,
-    independentLeaningOnTransfer: observations.length,
+    independentLeaningOnTransfer: independentTransferAttempts.size,
     uniqueSourceActivities: sourceActivities.size,
     uniqueTransferActivities: transferActivities.size,
     note: 'Not a mastery or causal claim. Counts one transfer attempt per unique configured activity pair, matched to the latest qualifying earlier independent-leaning source attempt. The unit is an attempt-pair observation, not an independent learner.',
