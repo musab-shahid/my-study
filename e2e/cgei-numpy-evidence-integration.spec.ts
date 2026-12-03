@@ -78,13 +78,11 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Python code editor').fill('print("evidence run")');
     await page.getByRole('button', { name: 'Run code', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Python output' })).toContainText('evidence run', { timeout: 60_000 });
-    await expect(saveAttempt).toBeEnabled();
     await prediction.fill('(2, 3, 2)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
     await expect(saveAttempt).toBeDisabled();
     await prediction.fill('(2, 2, 3)');
     await page.getByRole('button', { name: 'Check prediction', exact: true }).click();
-    await expect(saveAttempt).toBeEnabled();
 
     const diagnosis = 'The trailing dimensions 3 and 4 differ and neither is 1.';
     const shapeAxisRationale = 'The first axis indexes time, so axis 0 is the time dimension; latitude and longitude remain.';
@@ -98,6 +96,9 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
     await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText(/Entered values match: 2 and 3 valid months; means 8.00 mm and 8.33 mm/)).toBeVisible();
+    await expect(saveAttempt).toBeEnabled();
 
     const editor = page.getByLabel('Python code editor');
     const submittedSource = await editor.inputValue();
