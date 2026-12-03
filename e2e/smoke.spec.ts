@@ -5,7 +5,7 @@ test.describe('App shell & navigation', () => {
     await seedCgeiWorkspace(page);
     await page.goto('/progress');
     await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible();
-    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toBeVisible();
+    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toHaveCount(0);
   });
 
   test('loads home and shows primary navigation labels', async ({ page }) => {
