@@ -211,7 +211,7 @@ export function computePracticalTransferStats(
     independentLeaningOnTransfer: observations.length,
     uniqueSourceActivities: sourceActivities.size,
     uniqueTransferActivities: transferActivities.size,
-    note: 'Counts one transfer attempt per unique configured activity pair, matched to the latest qualifying earlier independent-leaning source attempt. The unit is an attempt-pair observation, not an independent learner; it is not a mastery or causal claim.',
+    note: 'Not a mastery or causal claim. Counts one transfer attempt per unique configured activity pair, matched to the latest qualifying earlier independent-leaning source attempt. The unit is an attempt-pair observation, not an independent learner.',
   };
 }
 
