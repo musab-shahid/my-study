@@ -89,7 +89,8 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await expect.poll(async () => {
       const events = await readAttemptEvents(page);
       const predictions = events.filter((event) => event.activityId === 'cgei-ds-a-52-numpy'
-        && event.kind === 'prediction_submitted');
+        && event.kind === 'prediction_submitted')
+        .sort((left, right) => Number(left.sequence) - Number(right.sequence));
       return predictions.at(-1)?.response;
     }).toBe('(2, 2, 3)');
 
@@ -102,8 +103,13 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await page.getByLabel('Shape and time-axis reasoning').fill(shapeAxisRationale);
     await page.getByLabel('Missing-value and denominator reasoning').fill(missingnessRationale);
     await page.getByLabel('Seeded reproducibility reasoning').fill(reproducibilityRationale);
-    await page.getByLabel('Transfer valid-day counts (A, B, C)').fill('2, 3');
-    await page.getByLabel('Transfer mean rainfall in millimetres (A, B, C)').fill('8, 8.33');
+    await page.getByLabel('Rainfall valid counts by station').fill('2, 3');
+    await page.getByLabel('Rainfall means by station in millimetres').fill('8, 8.33');
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
+    await expect(page.getByText(
+      'Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.',
+      { exact: true },
+    )).toBeVisible();
     await page.getByLabel('Rainfall interpretation and limitation').fill(interpretation);
 
     const editor = page.getByLabel('Python code editor');
