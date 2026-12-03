@@ -6,7 +6,7 @@ test.describe('App shell & navigation', () => {
     const primary = page.getByRole('navigation', { name: 'Primary' });
     await primary.getByRole('button', { name: /^Progress/ }).click();
     await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Practical evidence summary (private)', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Practical evidence summary (private)', { exact: true })).toHaveCount(0);
   });
 
   test('loads home and shows primary navigation labels', async ({ page }) => {
