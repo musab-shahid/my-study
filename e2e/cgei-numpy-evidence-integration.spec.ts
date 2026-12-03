@@ -67,7 +67,6 @@ test.describe('CGEI NumPy durable practical evidence', () => {
     await seedCgeiWorkspace(page);
     await openNumpyLab(page);
 
-    const saveAttempt = page.getByRole('button', { name: 'Save practical attempt', exact: true });
     await expect(saveAttempt).toBeDisabled();
     const prediction = page.getByLabel('Predicted temperature shape');
     await prediction.fill('(2, 2, 3)');
