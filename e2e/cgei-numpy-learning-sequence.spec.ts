@@ -126,7 +126,16 @@ test.describe('CGEI NumPy learning sequence', () => {
     await means.fill('8, 8.33');
     await expect(save).toBeDisabled();
     await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
-    await expect(page.getByText('Numerical checks match: 2 and 3 valid months; means 8.00 mm and 8.33 mm.', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Entered values match: 2 and 3 valid months; means 8.00 mm and 8.33 mm/)).toBeVisible();
+    await expect(save).toBeEnabled();
+
+    const editor = page.getByLabel('Python code editor');
+    await editor.fill('print("edited after numerical check")');
+    await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Run code', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Python output' })).toContainText('edited after numerical check', { timeout: 60_000 });
+    await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Check rainfall calculations', exact: true }).click();
     await expect(save).toBeEnabled();
 
     await counts.fill('2, 2');
