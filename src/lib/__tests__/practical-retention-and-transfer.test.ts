@@ -185,6 +185,23 @@ describe('practical delayed retention and transfer', () => {
     assert.equal(stats.observationDetails[0].delayDays, 1);
   });
 
+  it('does not treat simultaneous source and transfer submissions as preceding', () => {
+    const sourceActivityId = 'cgei-ds-a-52-numpy';
+    const transferActivityId = NUMPY_TRANSFER_ACTIVITY.activityId;
+    const events = [
+      ...independentAttempt('source-same-time', sourceActivityId, 0),
+      ...independentAttempt('transfer-same-time', transferActivityId, 0),
+    ];
+
+    const stats = computePracticalTransferStats(
+      events,
+      [{ sourceActivityId, transferActivityId }],
+      0,
+    );
+    assert.equal(stats.observations, 0);
+    assert.deepEqual(stats.observationDetails, []);
+  });
+
   it('breaks equal-time source ties deterministically by attempt ID', () => {
     const day = 86_400_000;
     const sourceActivityId = 'cgei-ds-a-52-numpy';
